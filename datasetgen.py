@@ -7,8 +7,8 @@ from datetime import datetime, timedelta
 # CONFIGURATION
 # -----------------------
 
-NUM_ACCOUNTS = 300
-TARGET_TXNS = 50000
+NUM_ACCOUNTS = 5000
+TARGET_TXNS = 500000
 START_DATE = datetime(2024,1,1)
 DAYS = 180
 
