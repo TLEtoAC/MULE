@@ -1,0 +1,861 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BFS Transaction Path Visualizer</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://d3js.org/d3.v7.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+  <style>
+    :root {
+      --bg: #0d0f1a;
+      --surface: #131726;
+      --surface2: #1a1f35;
+      --border: #2a3050;
+      --accent: #6c8fff;
+      --accent2: #a78bfa;
+      --mule: #f87171;
+      --external: #34d399;
+      --relay-color: #fbbf24;
+      --endpoint-color: #60a5fa;
+      --origin-color: #a3e635;
+      --text: #e2e8f0;
+      --text-muted: #8892a4;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    header {
+      padding: 16px 28px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-shrink: 0;
+    }
+
+    .logo {
+      width: 36px;
+      height: 36px;
+      border-radius: 9px;
+      background: linear-gradient(135deg, #6c8fff, #a78bfa);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+    }
+
+    header h1 {
+      font-size: 18px;
+      font-weight: 700;
+    }
+
+    header p {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .file-bar {
+      padding: 9px 28px;
+      background: var(--surface2);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-shrink: 0;
+    }
+
+    .file-input-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 14px;
+      border-radius: 7px;
+      background: var(--accent);
+      color: #fff;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      border: none;
+    }
+
+    .file-input-btn:hover {
+      opacity: .85;
+    }
+
+    #fileInput {
+      display: none;
+    }
+
+    #stats-bar {
+      display: none;
+      gap: 10px;
+      padding: 10px 28px;
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .stat-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 10px 18px;
+      flex: 1;
+      min-width: 100px;
+    }
+
+    .stat-card .val {
+      font-size: 22px;
+      font-weight: 700;
+      color: var(--accent);
+    }
+
+    .stat-card .lbl {
+      font-size: 10px;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: .05em;
+    }
+
+    .main {
+      display: grid;
+      grid-template-columns: 270px 1fr;
+      flex: 1;
+      min-height: 0;
+    }
+
+    .sidebar {
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .sidebar-title {
+      padding: 12px 14px;
+      font-size: 12px;
+      font-weight: 600;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .chip {
+      padding: 3px 10px;
+      border-radius: 20px;
+      font-size: 11px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+    }
+
+    .search-box {
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .search-box input {
+      width: 100%;
+      padding: 6px 10px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      color: var(--text);
+      font-size: 12px;
+      outline: none;
+    }
+
+    .search-box input:focus {
+      border-color: var(--accent);
+    }
+
+    .chain-list {
+      overflow-y: auto;
+      flex: 1;
+    }
+
+    .chain-item {
+      padding: 9px 12px;
+      border-bottom: 1px solid var(--border);
+      cursor: pointer;
+      transition: background .12s;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .chain-item:hover {
+      background: var(--surface2);
+    }
+
+    .chain-item.active {
+      background: rgba(108, 143, 255, .15);
+      border-left: 3px solid var(--accent);
+    }
+
+    .chain-id {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--accent);
+    }
+
+    .chain-meta {
+      font-size: 10px;
+      color: var(--text-muted);
+    }
+
+    .anomaly-badge {
+      margin-left: auto;
+      font-size: 10px;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 10px;
+      white-space: nowrap;
+    }
+
+    .graph-area {
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .graph-toolbar {
+      padding: 8px 14px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .legend {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 10px;
+      color: var(--text-muted);
+    }
+
+    .legend-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+    }
+
+    .btn {
+      padding: 4px 11px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 500;
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: var(--surface2);
+      color: var(--text);
+    }
+
+    .btn:hover {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    #graph-svg-container {
+      flex: 1;
+      min-height: 0;
+      position: relative;
+      overflow: hidden;
+    }
+
+    #graph-svg {
+      width: 100%;
+      height: 100%;
+      display: none;
+    }
+
+    .node circle {
+      cursor: pointer;
+    }
+
+    .node text {
+      pointer-events: none;
+      text-anchor: middle;
+    }
+
+    .link {
+      fill: none;
+    }
+
+    .edge-label {
+      pointer-events: none;
+    }
+
+    .tooltip {
+      position: absolute;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 10px 12px;
+      font-size: 11px;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity .15s;
+      max-width: 230px;
+      z-index: 100;
+      box-shadow: 0 8px 28px rgba(0, 0, 0, .5);
+    }
+
+    .tip-title {
+      font-weight: 700;
+      margin-bottom: 5px;
+      color: var(--accent);
+    }
+
+    .tip-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      margin: 2px 0;
+    }
+
+    .tip-val {
+      font-weight: 600;
+    }
+
+    .info-panel {
+      position: absolute;
+      right: 10px;
+      top: 10px;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      font-size: 11px;
+      max-width: 210px;
+      display: none;
+    }
+
+    .info-panel.visible {
+      display: block;
+    }
+
+    .ip-title {
+      font-weight: 700;
+      color: var(--accent2);
+      margin-bottom: 7px;
+    }
+
+    .ip-row {
+      margin: 3px 0;
+    }
+
+    .ip-key {
+      color: var(--text-muted);
+    }
+
+    .empty-state {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100%;
+      gap: 10px;
+      color: var(--text-muted);
+    }
+
+    .empty-state .big-icon {
+      font-size: 44px;
+    }
+
+    .empty-state h3 {
+      font-size: 15px;
+      color: var(--text);
+    }
+
+    .empty-state p {
+      font-size: 12px;
+      text-align: center;
+      max-width: 300px;
+    }
+
+    #loading {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(13, 15, 26, .75);
+      backdrop-filter: blur(4px);
+      align-items: center;
+      justify-content: center;
+      z-index: 999;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    #loading.visible {
+      display: flex;
+    }
+
+    .spinner {
+      width: 38px;
+      height: 38px;
+      border: 3px solid var(--border);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin .75s linear infinite;
+    }
+
+    @keyframes spin {
+      to {
+        transform: rotate(360deg);
+      }
+    }
+
+    .amt-bar {
+      height: 5px;
+      background: var(--border);
+      border-radius: 3px;
+      margin-top: 5px;
+      overflow: hidden;
+    }
+
+    .amt-fill {
+      height: 100%;
+      background: linear-gradient(90deg, var(--accent), var(--accent2));
+      border-radius: 3px;
+    }
+
+    ::-webkit-scrollbar {
+      width: 5px;
+    }
+
+    ::-webkit-scrollbar-track {
+      background: var(--bg);
+    }
+
+    ::-webkit-scrollbar-thumb {
+      background: var(--border);
+      border-radius: 3px;
+    }
+  </style>
+</head>
+
+<body>
+
+  <div id="loading">
+    <div class="spinner"></div><span style="color:var(--text-muted);font-size:13px">Parsing CSV…</span>
+  </div>
+
+  <header>
+    <div class="logo">🕸️</div>
+    <div>
+      <h1>BFS Transaction Path Visualizer</h1>
+      <p>Mule account network explorer</p>
+    </div>
+  </header>
+
+  <div class="file-bar">
+    <button class="file-input-btn" onclick="document.getElementById('fileInput').click()">📂 Load CSV</button>
+    <input type="file" id="fileInput" accept=".csv" />
+    <span id="filename-label" style="font-size:12px;color:var(--text-muted)">No file loaded</span>
+  </div>
+
+  <div id="stats-bar">
+    <div class="stat-card">
+      <div class="val" id="s-chains">—</div>
+      <div class="lbl">Chains</div>
+    </div>
+    <div class="stat-card">
+      <div class="val" id="s-txs">—</div>
+      <div class="lbl">Transactions</div>
+    </div>
+    <div class="stat-card">
+      <div class="val" id="s-mules">—</div>
+      <div class="lbl">Mule Accounts</div>
+    </div>
+    <div class="stat-card">
+      <div class="val" id="s-ext">—</div>
+      <div class="lbl">External Accounts</div>
+    </div>
+    <div class="stat-card">
+      <div class="val" id="s-vol">—</div>
+      <div class="lbl">Total Volume</div>
+    </div>
+  </div>
+
+  <div class="main">
+    <div class="sidebar">
+      <div class="sidebar-title">
+        <span>Transaction Chains</span>
+        <span id="chain-count" class="chip">0</span>
+      </div>
+      <div class="search-box">
+        <input id="chain-search" type="text" placeholder="Search chain or account…" oninput="filterChains()" />
+      </div>
+      <div class="chain-list" id="chain-list">
+        <div class="empty-state" style="height:200px">
+          <div class="big-icon">📋</div>
+          <p>Load a CSV to see chains</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="graph-area">
+      <div class="graph-toolbar">
+        <span style="font-size:11px;color:var(--text-muted)">Legend:</span>
+        <div class="legend">
+          <div class="legend-item">
+            <div class="legend-dot" style="background:var(--mule)"></div>Mule
+          </div>
+          <div class="legend-item">
+            <div class="legend-dot" style="background:var(--external)"></div>External
+          </div>
+          <div class="legend-item">
+            <div class="legend-dot" style="background:var(--relay-color)"></div>Relay
+          </div>
+          <div class="legend-item">
+            <div class="legend-dot" style="background:var(--endpoint-color)"></div>Endpoint
+          </div>
+          <div class="legend-item">
+            <div class="legend-dot" style="background:var(--origin-color)"></div>Origin
+          </div>
+        </div>
+        <div style="margin-left:auto;display:flex;gap:7px">
+          <button class="btn" onclick="restartSimulation()">⟳ Reset</button>
+          <button class="btn" onclick="fitGraph()">⊞ Fit</button>
+        </div>
+      </div>
+      <div id="graph-svg-container">
+        <div class="empty-state" id="empty-graph">
+          <div class="big-icon">🔗</div>
+          <h3>Select a chain</h3>
+          <p>Choose a transaction chain from the sidebar to visualize its BFS network graph</p>
+        </div>
+        <svg id="graph-svg"></svg>
+        <div class="tooltip" id="tooltip"></div>
+        <div class="info-panel" id="info-panel"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ── globals ──────────────────────────────────────────────────────────────────
+    var allRows = [], chainData = {}, chainMeta = [], filteredChains = [];
+    var currentChain = null;   // always a STRING
+    var simulation = null, svgSel = null, zoomBeh = null;
+
+    // ── helpers ───────────────────────────────────────────────────────────────────
+    function toNum(v) { var n = parseFloat(v); return isNaN(n) ? 0 : n; }
+    function toBool(v) { return v === 'True' || v === 'true' || v === true; }
+    function fmtAmt(v) {
+      v = +v || 0;
+      if (v >= 1e6) return '$' + (v / 1e6).toFixed(1) + 'M';
+      if (v >= 1e3) return '$' + (v / 1e3).toFixed(1) + 'K';
+      return '$' + v.toFixed(0);
+    }
+    function roleColor(r) {
+      return r === 'origin' ? 'var(--origin-color)' : r === 'endpoint' ? 'var(--endpoint-color)' : 'var(--relay-color)';
+    }
+    function labelColor(l) { return l === 'mule' ? 'var(--mule)' : 'var(--external)'; }
+
+    function coerceRow(r) {
+      return {
+        chain_id: String(r.chain_id).trim(),  // STRING key
+        src: String(r.src || '').trim(),
+        dst: String(r.dst || '').trim(),
+        src_role: String(r.src_role || '').trim(),
+        dst_role: String(r.dst_role || '').trim(),
+        src_gt_label: String(r.src_gt_label || '').trim(),
+        dst_gt_label: String(r.dst_gt_label || '').trim(),
+        src_is_seed_mule: toBool(r.src_is_seed_mule),
+        dst_is_seed_mule: toBool(r.dst_is_seed_mule),
+        src_anomaly: toNum(r.src_anomaly),
+        dst_anomaly: toNum(r.dst_anomaly),
+        total_amount: toNum(r.total_amount),
+        tx_count: parseInt(r.tx_count, 10) || 0,
+        avg_amount: toNum(r.avg_amount),
+        step: parseInt(r.step, 10) || 0,
+      };
+    }
+
+    // ── CSV loading ───────────────────────────────────────────────────────────────
+    document.getElementById('fileInput').addEventListener('change', function (e) {
+      var f = e.target.files[0]; if (!f) return;
+      document.getElementById('filename-label').textContent = f.name;
+      parseAndLoad(f);
+    });
+
+    function parseAndLoad(source) {
+      document.getElementById('loading').classList.add('visible');
+      var opts = {
+        header: true, skipEmptyLines: true, dynamicTyping: false,
+        complete: function (res) {
+          document.getElementById('loading').classList.remove('visible');
+          processData(res.data);
+        },
+        error: function (err) {
+          document.getElementById('loading').classList.remove('visible');
+          alert('Parse error: ' + err.message);
+        }
+      };
+      if (typeof source === 'string') Papa.parse(source, opts);
+      else Papa.parse(source, opts);
+    }
+
+    // auto-load (works via http server, not file://)
+    window.addEventListener('DOMContentLoaded', function () {
+      fetch('bfs_transaction_paths.csv')
+        .then(function (r) { if (!r.ok) throw 0; return r.text(); })
+        .then(function (t) {
+          document.getElementById('filename-label').textContent = 'bfs_transaction_paths.csv (auto-loaded)';
+          parseAndLoad(t);
+        }).catch(function () { });
+    });
+
+    // ── process ───────────────────────────────────────────────────────────────────
+    function processData(raw) {
+      allRows = raw.map(coerceRow);
+      chainData = {};
+      allRows.forEach(function (r) {
+        var k = r.chain_id;
+        if (!chainData[k]) chainData[k] = [];
+        chainData[k].push(r);
+      });
+
+      chainMeta = Object.keys(chainData).map(function (k) {
+        var steps = chainData[k], f = steps[0];
+        var muleAcct = f.dst_is_seed_mule ? f.dst : f.src;
+        var anomaly = f.dst_is_seed_mule ? f.dst_anomaly : f.src_anomaly;
+        var vol = steps.reduce(function (s, r) { return s + (r.total_amount || 0); }, 0);
+        var accts = new Set();
+        steps.forEach(function (r) { accts.add(r.src); accts.add(r.dst); });
+        return { cid: k, muleAcct: muleAcct, anomaly: anomaly, vol: vol, steps: steps.length, accts: accts };
+      });
+      chainMeta.sort(function (a, b) { return b.anomaly - a.anomaly; });
+      filteredChains = chainMeta.slice();
+
+      var mules = new Set(), ext = new Set(), vol = 0;
+      allRows.forEach(function (r) {
+        if (r.src_gt_label === 'mule') mules.add(r.src);
+        if (r.dst_gt_label === 'mule') mules.add(r.dst);
+        if (r.src_gt_label === 'external') ext.add(r.src);
+        if (r.dst_gt_label === 'external') ext.add(r.dst);
+        vol += r.total_amount || 0;
+      });
+
+      document.getElementById('s-chains').textContent = Object.keys(chainData).length;
+      document.getElementById('s-txs').textContent = allRows.length.toLocaleString();
+      document.getElementById('s-mules').textContent = mules.size;
+      document.getElementById('s-ext').textContent = ext.size;
+      document.getElementById('s-vol').textContent = fmtAmt(vol);
+      document.getElementById('stats-bar').style.display = 'flex';
+      document.getElementById('chain-count').textContent = chainMeta.length;
+      renderSidebar();
+    }
+
+    // ── sidebar ───────────────────────────────────────────────────────────────────
+    function filterChains() {
+      var q = document.getElementById('chain-search').value.toLowerCase();
+      filteredChains = q ? chainMeta.filter(function (c) {
+        return c.cid.includes(q) ||
+          (c.muleAcct && c.muleAcct.toLowerCase().includes(q)) ||
+          Array.from(c.accts).some(function (a) { return a.toLowerCase().includes(q); });
+      }) : chainMeta.slice();
+      renderSidebar();
+    }
+
+    function renderSidebar() {
+      var el = document.getElementById('chain-list');
+      if (!filteredChains.length) {
+        el.innerHTML = '<div class="empty-state" style="height:200px"><div class="big-icon">🔍</div><p>No chains found</p></div>';
+        return;
+      }
+      el.innerHTML = filteredChains.map(function (c) {
+        var pct = isNaN(c.anomaly) ? 0 : c.anomaly * 100;
+        var col = pct > 85 ? 'var(--mule)' : pct > 70 ? 'var(--relay-color)' : 'var(--external)';
+        var act = currentChain === c.cid ? ' active' : '';
+        return '<div class="chain-item' + act + '" onclick="selectChain(\'' + c.cid + '\')">' +
+          '<div>' +
+          '<div class="chain-id">Chain #' + c.cid + '</div>' +
+          '<div class="chain-meta">🔗 ' + c.steps + ' steps · ' + fmtAmt(c.vol) + '</div>' +
+          '<div class="chain-meta" style="color:var(--accent2)">' + (c.muleAcct || '—') + '</div>' +
+          '</div>' +
+          '<div class="anomaly-badge" style="background:' + col + '22;color:' + col + '">⚠ ' + pct.toFixed(0) + '%</div>' +
+          '</div>';
+      }).join('');
+    }
+
+    function selectChain(cid) {
+      currentChain = String(cid);
+      renderSidebar();
+      renderGraph(currentChain);
+    }
+
+    // ── graph ─────────────────────────────────────────────────────────────────────
+    function renderGraph(cid) {
+      var rows = chainData[String(cid)];
+      if (!rows || !rows.length) return;
+
+      // nodes + edges
+      var nm = {}, edges = [];
+      rows.forEach(function (r) {
+        if (!nm[r.src]) nm[r.src] = { id: r.src, label: r.src_gt_label, role: r.src_role, anomaly: r.src_anomaly, seed: r.src_is_seed_mule };
+        if (!nm[r.dst]) nm[r.dst] = { id: r.dst, label: r.dst_gt_label, role: r.dst_role, anomaly: r.dst_anomaly, seed: r.dst_is_seed_mule };
+        edges.push({ source: r.src, target: r.dst, amt: r.total_amount, step: r.step });
+      });
+      var nodes = Object.values(nm);
+
+      // degree (before D3 mutates edges)
+      var deg = {};
+      nodes.forEach(function (n) { deg[n.id] = 0; });
+      edges.forEach(function (e) { deg[e.source] = (deg[e.source] || 0) + 1; deg[e.target] = (deg[e.target] || 0) + 1; });
+
+      // SVG setup
+      var cont = document.getElementById('graph-svg-container');
+      document.getElementById('empty-graph').style.display = 'none';
+      var svgEl = document.getElementById('graph-svg');
+      svgEl.style.display = 'block';
+      svgEl.innerHTML = '';
+
+      var rc = cont.getBoundingClientRect();
+      var W = rc.width || 900, H = rc.height || 520;
+
+      svgSel = d3.select(svgEl)
+        .attr('viewBox', '0 0 ' + W + ' ' + H)
+        .attr('width', W).attr('height', H);
+
+      var defs = svgSel.append('defs');
+      defs.append('marker').attr('id', 'arr').attr('viewBox', '0 -5 10 10')
+        .attr('refX', 24).attr('refY', 0).attr('markerWidth', 5).attr('markerHeight', 5)
+        .attr('orient', 'auto').append('path').attr('d', 'M0,-5L10,0L0,5').attr('fill', '#3a4060');
+
+      var maxAmt = d3.max(edges, function (e) { return e.amt; }) || 1;
+      var wSc = d3.scaleSqrt().domain([0, maxAmt]).range([1, 5]);
+
+      var g = svgSel.append('g');
+      zoomBeh = d3.zoom().scaleExtent([0.05, 10])
+        .on('zoom', function (ev) { g.attr('transform', ev.transform); });
+      svgSel.call(zoomBeh);
+
+      // edges
+      var link = g.selectAll('line.link').data(edges).enter().append('line')
+        .attr('class', 'link')
+        .attr('stroke', function (d) { return d.amt > maxAmt * .7 ? 'var(--accent)' : '#2e3555'; })
+        .attr('stroke-width', function (d) { return wSc(d.amt || 1); })
+        .attr('stroke-opacity', .7)
+        .attr('marker-end', 'url(#arr)');
+
+      var eLabel = g.selectAll('text.edge-label').data(edges).enter().append('text')
+        .attr('class', 'edge-label').attr('fill', '#4a5480').attr('font-size', '8px').attr('text-anchor', 'middle')
+        .text(function (d) { return fmtAmt(d.amt); });
+
+      var tip = document.getElementById('tooltip');
+      var info = document.getElementById('info-panel');
+
+      // nodes
+      var node = g.selectAll('g.node').data(nodes).enter().append('g').attr('class', 'node')
+        .call(d3.drag()
+          .on('start', function (ev, d) { if (!ev.active) simulation.alphaTarget(.3).restart(); d.fx = d.x; d.fy = d.y; })
+          .on('drag', function (ev, d) { d.fx = ev.x; d.fy = ev.y; })
+          .on('end', function (ev, d) { if (!ev.active) simulation.alphaTarget(0); d.fx = null; d.fy = null; }))
+        .on('mouseover', function (ev, d) {
+          var p = ((d.anomaly || 0) * 100).toFixed(1);
+          tip.innerHTML = '<div class="tip-title">' + d.id + '</div>' +
+            '<div class="tip-row"><span>Label</span><span class="tip-val" style="color:' + labelColor(d.label) + '">' + d.label + '</span></div>' +
+            '<div class="tip-row"><span>Role</span><span class="tip-val">' + d.role + '</span></div>' +
+            '<div class="tip-row"><span>Anomaly</span><span class="tip-val" style="color:var(--relay-color)">' + p + '%</span></div>' +
+            (d.seed ? '<div class="tip-row"><span>🎯 Seed Mule</span><span class="tip-val">Yes</span></div>' : '') +
+            '<div class="amt-bar"><div class="amt-fill" style="width:' + p + '%"></div></div>';
+          tip.style.opacity = '1';
+        })
+        .on('mousemove', function (ev) {
+          var rc2 = cont.getBoundingClientRect();
+          var x = ev.clientX - rc2.left + 14, y = ev.clientY - rc2.top + 14;
+          if (x + 250 > rc2.width) x -= 270;
+          tip.style.left = x + 'px'; tip.style.top = y + 'px';
+        })
+        .on('mouseout', function () { tip.style.opacity = '0'; })
+        .on('click', function (ev, d) {
+          ev.stopPropagation();
+          function sid(e) { return typeof e.source === 'object' ? e.source.id : e.source; }
+          function tid(e) { return typeof e.target === 'object' ? e.target.id : e.target; }
+          var rel = edges.filter(function (e) { return sid(e) === d.id || tid(e) === d.id; });
+          var inA = rel.filter(function (e) { return tid(e) === d.id; }).reduce(function (s, e) { return s + e.amt; }, 0);
+          var outA = rel.filter(function (e) { return sid(e) === d.id; }).reduce(function (s, e) { return s + e.amt; }, 0);
+          info.innerHTML = '<div class="ip-title">📍 ' + d.id + '</div>' +
+            '<div class="ip-row"><span class="ip-key">Label: </span><span style="color:' + labelColor(d.label) + '">' + d.label + '</span></div>' +
+            '<div class="ip-row"><span class="ip-key">Role: </span>' + d.role + '</div>' +
+            '<div class="ip-row"><span class="ip-key">Anomaly: </span>' + ((d.anomaly || 0) * 100).toFixed(2) + '%</div>' +
+            '<div class="ip-row"><span class="ip-key">Inflow: </span>' + fmtAmt(inA) + '</div>' +
+            '<div class="ip-row"><span class="ip-key">Outflow: </span>' + fmtAmt(outA) + '</div>' +
+            '<div class="ip-row"><span class="ip-key">Edges: </span>' + rel.length + '</div>';
+          info.classList.add('visible');
+        });
+
+      svgSel.on('click', function () { info.classList.remove('visible'); });
+
+      node.append('circle')
+        .attr('r', function (d) { return d.seed ? 22 : Math.max(10, Math.min(18, (deg[d.id] || 1) * 2 + 5)); })
+        .attr('fill', function (d) { return d.seed ? 'var(--mule)' : labelColor(d.label); })
+        .attr('fill-opacity', .85)
+        .attr('stroke', function (d) { return d.role === 'origin' ? 'var(--origin-color)' : d.role === 'endpoint' ? 'var(--endpoint-color)' : 'var(--border)'; })
+        .attr('stroke-width', function (d) { return d.seed ? 3 : 2; });
+
+      node.append('text').attr('dy', -1).attr('font-size', function (d) { return d.seed ? '11px' : '9px'; })
+        .attr('font-weight', function (d) { return d.seed ? '700' : '400'; })
+        .attr('fill', 'var(--text)').text(function (d) { return d.id; });
+
+      node.append('text').attr('dy', function (d) { return d.seed ? 31 : 27; })
+        .attr('font-size', '8px').attr('fill', function (d) { return roleColor(d.role); })
+        .attr('text-anchor', 'middle').text(function (d) { return d.role; });
+
+      if (simulation) simulation.stop();
+      simulation = d3.forceSimulation(nodes)
+        .force('link', d3.forceLink(edges).id(function (d) { return d.id; }).distance(120).strength(.8))
+        .force('charge', d3.forceManyBody().strength(-280))
+        .force('center', d3.forceCenter(W / 2, H / 2))
+        .force('collide', d3.forceCollide().radius(function (d) { return d.seed ? 34 : 24; }))
+        .on('tick', function () {
+          link.attr('x1', function (d) { return d.source.x; }).attr('y1', function (d) { return d.source.y; })
+            .attr('x2', function (d) { return d.target.x; }).attr('y2', function (d) { return d.target.y; });
+          eLabel.attr('x', function (d) { return (d.source.x + d.target.x) / 2; })
+            .attr('y', function (d) { return (d.source.y + d.target.y) / 2; });
+          node.attr('transform', function (d) { return 'translate(' + d.x + ',' + d.y + ')'; });
+        });
+    }
+
+    function restartSimulation() { if (simulation) simulation.alpha(1).restart(); }
+    function fitGraph() {
+      if (!svgSel || !zoomBeh) return;
+      var rc = document.getElementById('graph-svg-container').getBoundingClientRect();
+      svgSel.transition().duration(500)
+        .call(zoomBeh.transform, d3.zoomIdentity.translate(rc.width / 2, rc.height / 2).scale(.9).translate(-rc.width / 2, -rc.height / 2));
+    }
+  </script>
+</body>
+
+</html>
