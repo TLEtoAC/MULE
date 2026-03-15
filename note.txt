@@ -1,4 +1,1 @@
-models in use
-datagen-2
-markov-1
-bfs-2
+markow_2nd then uses its results for bfs2.py then uses the results of bfs2.py for bglr(folder bglr2/run_pipeline.py)

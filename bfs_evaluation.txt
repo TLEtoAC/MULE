@@ -1,39 +1,39 @@
 
 =================================================================
-  BFS CHAIN TRACER — EVALUATION REPORT
+  BFS CHAIN TRACER â€” EVALUATION REPORT
 =================================================================
   Transactions file  : synthetic_mule_transactions.csv
   Markov file        : markov_steady_states.csv
   Seed percentile    : 60th
-  Seed threshold     : 0.192983
+  Seed threshold     : 0.192661
   Max BFS depth      : 20
   Min txn amount     : 0.0
   Time window (days) : unlimited
   Mule ratio cutoff  : 0.0
   Total accounts     : 5000
   Ground-truth mules : 1000
-  Candidate chains   : 1607
-  Chain sizes        : min=2  max=5209  avg=23.5
+  Candidate chains   : 1624
+  Chain sizes        : min=2  max=5100  avg=24.5
   Max hop depth      : min=1  max=1  avg=1.0
 
   [Markov seed nodes only]
-    Flagged   : 2005  (external nodes dropped: 0)
-    TP=1000  FP=1005  FN=0  TN=2995
-    Accuracy  : 0.7990
-    Precision : 0.4988
-    Recall    : 1.0000
-    F1 Score  : 0.6656
+    Flagged   : 2029  (external nodes dropped: 0)
+    TP=997  FP=1032  FN=3  TN=2968
+    Accuracy  : 0.7930
+    Precision : 0.4914
+    Recall    : 0.9970
+    F1 Score  : 0.6583
 
   [All accounts in BFS chains]
-    Flagged   : 2005  (external nodes dropped: 0)
-    TP=1000  FP=1005  FN=0  TN=2995
-    Accuracy  : 0.7990
-    Precision : 0.4988
-    Recall    : 1.0000
-    F1 Score  : 0.6656
+    Flagged   : 2029  (external nodes dropped: 0)
+    TP=997  FP=1032  FN=3  TN=2968
+    Accuracy  : 0.7930
+    Precision : 0.4914
+    Recall    : 0.9970
+    F1 Score  : 0.6583
 
   Confusion Matrix (BFS chains vs ground truth):
                    Pred: Normal   Pred: Mule
-  Actual: Normal         2995           1005   
-  Actual: Mule            0             1000   
+  Actual: Normal         2968           1032   
+  Actual: Mule            3             997    
 =================================================================
