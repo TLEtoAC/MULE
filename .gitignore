@@ -6,3 +6,6 @@
 .vscode
 .env
 *.jsx
+*.pt
+venv/
+venv
