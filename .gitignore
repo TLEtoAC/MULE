@@ -9,3 +9,8 @@
 *.pt
 venv/
 venv
+node_modules/
+.vite/
+dist/
+build/
+.github/
