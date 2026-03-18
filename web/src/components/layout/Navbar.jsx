@@ -25,9 +25,17 @@ export default function Navbar() {
                 </div>
 
                 {/* Action */}
-                <button className="hidden md:flex px-5 py-2 bg-[#6FFAFF]/10 border border-[#6FFAFF]/30 rounded-full text-[#6FFAFF] text-[10px] font-bold uppercase tracking-widest hover:bg-[#6FFAFF] hover:text-black transition-all cursor-pointer">
-                    Scan Transaction
-                </button>
+                <div className="hidden md:flex gap-3">
+                    <button
+                        onClick={() => window.location.hash = '#analysis'}
+                        className="px-5 py-2 bg-[#6FFAFF]/10 border border-[#6FFAFF]/30 rounded-full text-[#6FFAFF] text-[10px] font-bold uppercase tracking-widest hover:bg-[#6FFAFF] hover:text-black transition-all cursor-pointer"
+                    >
+                        Upload & Analyze
+                    </button>
+                    <button className="px-5 py-2 bg-[#6FFAFF]/10 border border-[#6FFAFF]/30 rounded-full text-[#6FFAFF] text-[10px] font-bold uppercase tracking-widest hover:bg-[#6FFAFF] hover:text-black transition-all cursor-pointer">
+                        Scan Transaction
+                    </button>
+                </div>
             </div>
         </nav>
     );

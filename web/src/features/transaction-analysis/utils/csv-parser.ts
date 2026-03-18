@@ -1,0 +1,131 @@
+// CSV parsing utility with async support and error handling
+
+export interface CSVParseResult<T> {
+    data: T[];
+    errors: Array<{ row: number; message: string }>;
+}
+
+/**
+ * Parse CSV content into typed objects
+ * @param content - Raw CSV string content
+ * @param options - Parsing options
+ * @returns Parsed data array with errors
+ */
+export async function parseCSV<T>(
+    content: string,
+    options: { skipErrors?: boolean } = {}
+): Promise<CSVParseResult<T>> {
+    return new Promise((resolve) => {
+        // Use setTimeout to make parsing async and prevent UI blocking
+        setTimeout(() => {
+            const result = parseCSVSync<T>(content, options);
+            resolve(result);
+        }, 0);
+    });
+}
+
+/**
+ * Synchronous CSV parser (used internally by async version)
+ */
+function parseCSVSync<T>(
+    content: string,
+    options: { skipErrors?: boolean } = {}
+): CSVParseResult<T> {
+    const lines = content.split('\n').filter(line => line.trim());
+
+    if (lines.length === 0) {
+        return { data: [], errors: [] };
+    }
+
+    const headers = parseCSVLine(lines[0]);
+    const data: T[] = [];
+    const errors: Array<{ row: number; message: string }> = [];
+
+    for (let i = 1; i < lines.length; i++) {
+        try {
+            const values = parseCSVLine(lines[i]);
+
+            if (values.length !== headers.length) {
+                const error = {
+                    row: i + 1,
+                    message: `Column count mismatch. Expected ${headers.length}, got ${values.length}`
+                };
+                errors.push(error);
+
+                if (!options.skipErrors) {
+                    continue;
+                }
+            }
+
+            const row: any = {};
+            headers.forEach((header, index) => {
+                const value = values[index];
+                // Try to parse as number if possible
+                const numValue = parseFloat(value);
+                row[header] = isNaN(numValue) ? value : numValue;
+            });
+
+            data.push(row as T);
+        } catch (error) {
+            errors.push({
+                row: i + 1,
+                message: error instanceof Error ? error.message : 'Unknown parsing error'
+            });
+
+            if (!options.skipErrors) {
+                continue;
+            }
+        }
+    }
+
+    return { data, errors };
+}
+
+/**
+ * Parse a single CSV line, handling quoted values
+ */
+function parseCSVLine(line: string): string[] {
+    const result: string[] = [];
+    let current = '';
+    let inQuotes = false;
+
+    for (let i = 0; i < line.length; i++) {
+        const char = line[i];
+
+        if (char === '"') {
+            inQuotes = !inQuotes;
+        } else if (char === ',' && !inQuotes) {
+            result.push(current.trim());
+            current = '';
+        } else {
+            current += char;
+        }
+    }
+
+    result.push(current.trim());
+    return result;
+}
+
+/**
+ * Validate that CSV has required columns
+ */
+export function validateCSVColumns(
+    content: string,
+    requiredColumns: string[]
+): { valid: boolean; missing: string[] } {
+    const lines = content.split('\n').filter(line => line.trim());
+
+    if (lines.length === 0) {
+        return { valid: false, missing: requiredColumns };
+    }
+
+    const headers = parseCSVLine(lines[0]).map(h => h.toLowerCase());
+    const missing = requiredColumns.filter(
+        col => !headers.includes(col.toLowerCase())
+    );
+
+    return {
+        valid: missing.length === 0,
+        missing
+    };
+}

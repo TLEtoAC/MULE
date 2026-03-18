@@ -622,7 +622,10 @@ MULE_RATIO_THRESHOLD = 0.0    # set to 0 to disable filtering; raise to e.g. 0.3
 def load_data():
     print(f"[1/5] Loading transactions from '{TRANSACTIONS_CSV}' ...")
     df = pd.read_csv(TRANSACTIONS_CSV)
-    df["timestamp"] = pd.to_datetime(df["timestamp"])
+    if "account_id" not in df.columns and "sender" in df.columns and "receiver" in df.columns and "direction" in df.columns:
+        df["account_id"] = np.where(df["direction"] == "out", df["sender"], df["receiver"])
+        df["counterparty"] = np.where(df["direction"] == "out", df["receiver"], df["sender"])
+    df["timestamp"] = pd.to_datetime(df["timestamp"], format='mixed', dayfirst=True)
     print(f"      {len(df):,} transactions | {df['account_id'].nunique()} accounts")
 
     print(f"\n[2/5] Loading Markov scores from '{MARKOV_OUTPUT_CSV}' ...")

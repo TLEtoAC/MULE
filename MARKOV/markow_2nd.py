@@ -32,7 +32,10 @@ LAPLACE_EPS = 1e-6
 # -------------------------------------------------------
 def load_data(path: str) -> pd.DataFrame:
     df = pd.read_csv(path)
-    df["timestamp"] = pd.to_datetime(df["timestamp"])
+    if "account_id" not in df.columns and "sender" in df.columns and "receiver" in df.columns and "direction" in df.columns:
+        df["account_id"] = np.where(df["direction"] == "out", df["sender"], df["receiver"])
+        df["counterparty"] = np.where(df["direction"] == "out", df["receiver"], df["sender"])
+    df["timestamp"] = pd.to_datetime(df["timestamp"], format='mixed', dayfirst=True)
     df["year"] = df["timestamp"].dt.isocalendar().year
     df["week"] = df["timestamp"].dt.isocalendar().week
     df["year_week"] = (

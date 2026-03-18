@@ -8,11 +8,28 @@ import { AnimatePresence } from 'framer-motion';
 import { useAudioSystem } from './hooks/useAudioSystem';
 import SonarRipple from './components/ui/SonarRipple';
 import BiometricGate from './components/ui/BiometricGate';
+import ErrorBoundary from './features/transaction-analysis/components/ErrorBoundary';
+
+const TransactionAnalysis = React.lazy(() => import('./features/transaction-analysis/components/TransactionAnalysis'));
 
 function App() {
   const [authenticated, setAuthenticated] = React.useState(false);
   const [loading, setLoading] = React.useState(true);
+  const [currentPage, setCurrentPage] = React.useState('home');
   const { initAudio, playClick, playHover } = useAudioSystem();
+
+  // Listen for hash changes
+  React.useEffect(() => {
+    const handleHashChange = () => {
+      const hash = window.location.hash.slice(1);
+      setCurrentPage(hash || 'home');
+    };
+
+    window.addEventListener('hashchange', handleHashChange);
+    handleHashChange(); // Check initial hash
+
+    return () => window.removeEventListener('hashchange', handleHashChange);
+  }, []);
 
   return (
     <div className="relative min-h-screen bg-[var(--color-void)] text-white overflow-x-hidden selection:bg-[#6FFAFF] selection:text-black cursor-none">
@@ -39,13 +56,25 @@ function App() {
           <Navbar />
 
           <main>
-            <Suspense fallback={<div className="h-screen w-full flex items-center justify-center text-[#6FFAFF]">INITIALIZING...</div>}>
-              <Hero />
-            </Suspense>
+            {currentPage === 'home' && (
+              <>
+                <Suspense fallback={<div className="h-screen w-full flex items-center justify-center text-[#6FFAFF]">INITIALIZING...</div>}>
+                  <Hero />
+                </Suspense>
 
-            <Suspense fallback={null}>
-              <SystemOverview />
-            </Suspense>
+                <Suspense fallback={null}>
+                  <SystemOverview />
+                </Suspense>
+              </>
+            )}
+
+            {currentPage === 'analysis' && (
+              <Suspense fallback={<div className="h-screen w-full flex items-center justify-center text-[#6FFAFF]">LOADING ANALYSIS...</div>}>
+                <ErrorBoundary>
+                  <TransactionAnalysis />
+                </ErrorBoundary>
+              </Suspense>
+            )}
 
             {/* Brand Footer */}
             <footer className="fixed bottom-0 left-0 w-full py-6 text-center z-40 pointer-events-none">
