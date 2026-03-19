@@ -12,28 +12,28 @@
   Mule ratio cutoff  : 0.0
   Total accounts     : 9997
   Ground-truth mules : 2307
-  Candidate chains   : 166
-  Chain sizes        : min=2  max=7467  avg=47.9
+  Candidate chains   : 168
+  Chain sizes        : min=2  max=7467  avg=47.3
   Max hop depth      : min=1  max=2  avg=1.0
 
   [Markov seed nodes only]
-    Flagged   : 4017  (external nodes dropped: 0)
-    TP=2046  FP=1971  FN=261  TN=5719
-    Accuracy  : 0.7767
-    Precision : 0.5093
-    Recall    : 0.8869
-    F1 Score  : 0.6471
+    Flagged   : 4013  (external nodes dropped: 0)
+    TP=2042  FP=1971  FN=265  TN=5719
+    Accuracy  : 0.7763
+    Precision : 0.5088
+    Recall    : 0.8851
+    F1 Score  : 0.6462
 
   [All accounts in BFS chains]
-    Flagged   : 7629  (external nodes dropped: 0)
-    TP=2307  FP=5322  FN=0  TN=2368
-    Accuracy  : 0.4676
-    Precision : 0.3024
+    Flagged   : 7631  (external nodes dropped: 0)
+    TP=2307  FP=5324  FN=0  TN=2366
+    Accuracy  : 0.4674
+    Precision : 0.3023
     Recall    : 1.0000
-    F1 Score  : 0.4644
+    F1 Score  : 0.4643
 
   Confusion Matrix (BFS chains vs ground truth):
                    Pred: Normal   Pred: Mule
-  Actual: Normal         2368           5322   
+  Actual: Normal         2366           5324   
   Actual: Mule            0             2307   
 =================================================================
