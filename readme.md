@@ -1,74 +1,227 @@
-# MULE Classification Pipeline
+# DETECTRA – MULE Classification & SAR Intelligence Platform
 
-This repository contains an end-to-end pipeline for detecting and classifying mule accounts and transaction chains in financial networks. The pipeline processes raw transactions, identifies suspicious nodes using Markov models, traces transaction networks using Deep BFS, and confirms illicit chains using a Graph Neural Network (GNN).
+> AI-powered money mule detection using Markov chains, BFS graph traversal, GNN clustering, and RAG-based Suspicious Activity Report generation.
 
-## Main Files in the Pipeline
+---
 
-1. **`MULE/MARKOV/markow_2nd.py`**
-   - **Purpose:** Computes per-account Markov steady-state vectors to assign an anomaly score to each account based on weekly transaction behaviors (e.g., sudden inflows, sudden outflows, dormant periods).
-   - **Input:** `synthetic_mule_transactions.csv`
-   - **Output:** `markov_steady_states.csv`
+## Table of Contents
+1. [Project Structure](#project-structure)
+2. [Prerequisites](#prerequisites)
+3. [Installation](#installation)
+4. [Running the Classification Pipeline](#running-the-classification-pipeline)
+5. [Running the Web Platform](#running-the-web-platform)
+6. [SAR Investigation](#sar-investigation)
+7. [Environment Variables](#environment-variables)
 
-2. **`MULE/BFS/bfs2.py`**
-   - **Purpose:** Traces transaction sequences starting from highly anomalous nodes (seeds). It builds an N-hop directed transaction graph to discover multi-step money laundering chains.
-   - **Inputs:** `synthetic_mule_transactions.csv`, `markov_steady_states.csv`
-   - **Outputs:**
-     - `bfs_transaction_paths.csv` (Detailed node-to-node edge paths)
-     - `bfs_chain_summary.csv` (High-level metrics per discovered chain)
-     - `bfs_evaluation.txt` (Evaluation report logic)
+---
 
-3. **`MULE/BGLR2/run_pipeline.py`**
-   - **Purpose:** Uses Graph Neural Networks (GNNs) with Bootstrap Graph Latent Representation (BGLR) to extract features, train on the chains, cluster them, and apply mule scoring to confirm illicit chains.
-   - **Inputs:** `bfs_transaction_paths.csv`, `bfs_chain_summary.csv`
-   - **Outputs (in `results/` directory by default):**
-     - `scalers.pkl` (Feature normalization scalers)
-     - `bglr_model.pt` (Trained GNN model parameters)
-     - `embeddings.pt` (Graph embeddings)
-     - `chain_clusters.csv` (Clustering results for each chain)
-     - `confirmed_mule_chains.csv` (Final list of chains classified as true mules)
+## Project Structure
 
-## How to Run the Entire Pipeline
+```
+MULE/
+├── MARKOV/               # Stage 1 – Markov steady-state computation
+├── BFS/                  # Stage 2 – BFS multi-hop chain tracer
+├── BGLR2/                # Stage 3 – GNN + clustering + mule scoring
+│   └── results/          # ← confirmed_mule_chains.csv written here
+├── SAR/                  # RAG-based SAR report generator
+│   ├── ragv3.py          # Main RAG script (reads BGLR2/results directly)
+│   ├── legal_docs/       # AML/KYC PDF context documents
+│   └── requirements.txt
+├── backend/              # Flask API server (port 5001)
+│   └── requirements.txt
+├── web/                  # React/Vite frontend (port 3001)
+├── requirements.txt      # Root – pipeline deps (Markov, BFS, BGLR2)
+├── run_pipeline.sh       # One-shot pipeline runner (bash)
+└── run_pipeline_all.py   # One-shot pipeline runner (Python)
+```
 
-You can run the full pipeline automatically using the provided orchestrator scripts. Both scripts execute the 3 stages in sequence. 
+---
 
-Ensure `synthetic_mule_transactions.csv` is present in the root `MULE/` directory before starting.
+## Prerequisites
 
-**Option 1: Python Runner (Recommended)**
+| Requirement | Version |
+|---|---|
+| Python | 3.10 – 3.12 |
+| Node.js | 18+ |
+| npm | 9+ |
+| pyenv (recommended) | any |
+
+---
+
+## Installation
+
+### 1. Clone & enter the repo
+
+```bash
+git clone <repo-url>
+cd MULE
+```
+
+### 2. Pipeline dependencies (Markov + BFS + BGLR2)
+
+The root `requirements.txt` covers all three pipeline stages.
+
+```bash
+# Create and activate a virtual environment (recommended)
+python -m venv venv
+source venv/bin/activate        # Windows: venv\Scripts\activate
+
+pip install -r requirements.txt
+
+# PyTorch Geometric needs extra index URLs for your CUDA/CPU build:
+pip install torch-geometric torch-scatter torch-sparse \
+    -f https://data.pyg.org/whl/torch-$(python -c "import torch; print(torch.__version__)").html
+```
+
+> **Tip:** BGLR2 ships its own `BGLR2/requirements.txt` with pinned versions — use it if you hit dependency conflicts:
+> ```bash
+> pip install -r BGLR2/requirements.txt
+> ```
+
+### 3. Backend API dependencies
+
+```bash
+cd backend
+python -m venv mulenv
+source mulenv/bin/activate
+
+pip install -r requirements.txt
+cd ..
+```
+
+### 4. SAR RAG engine dependencies
+
+The SAR engine uses a separate venv so its LangChain/HuggingFace deps don't conflict with the pipeline.
+
+```bash
+cd SAR
+python -m venv langenv
+source langenv/bin/activate
+
+pip install -r requirements.txt
+cd ..
+```
+
+### 5. Frontend dependencies
+
+```bash
+cd web
+npm install
+cd ..
+```
+
+---
+
+## Running the Classification Pipeline
+
+### Input data
+
+Place your transactions CSV in the project root as:
+```
+synthetic_mule_transactions.csv
+```
+
+### Option A – Bash (recommended)
+
+```bash
+chmod +x run_pipeline.sh
+./run_pipeline.sh
+```
+
+### Option B – Python
+
 ```bash
 python run_pipeline_all.py
 ```
 
-**Option 2: Bash Runner**
+### Option C – Run stages individually
+
 ```bash
-bash run_pipeline.sh
+# Stage 1 – Markov steady-state computation
+python MARKOV/markow_2nd.py
+
+# Stage 2 – BFS multi-hop chain tracer
+python BFS/bfs2.py
+
+# Stage 3 – GNN clustering + mule scoring
+python BGLR2/run_pipeline.py \
+    --tx_csv bfs_transaction_paths.csv \
+    --summary_csv bfs_chain_summary.csv \
+    --output_dir results/ \
+    --epochs 100 \
+    --method hdbscan
 ```
 
-Alternatively, you can run each step manually:
+### Pipeline outputs
 
-1. **Step 1: Markov Steady-State Computation**
-   ```bash
-   python MARKOV/markow_2nd.py
-   ```
-2. **Step 2: N-Hop Deep BFS Tracer**
-   ```bash
-   python BFS/bfs2.py
-   ```
-3. **Step 3: BGLR GNN Pipeline**
-   ```bash
-   python BGLR2/run_pipeline.py \
-       --tx_csv bfs_transaction_paths.csv \
-       --summary_csv bfs_chain_summary.csv \
-       --output_dir results/ \
-       --epochs 100 \
-       --method hdbscan
-   ```
+| File | Description |
+|---|---|
+| `markov_steady_states.csv` | Per-account Markov steady states |
+| `bfs_transaction_paths.csv` | Multi-hop edge traversal paths |
+| `bfs_chain_summary.csv` | Chain-level aggregated metrics |
+| `results/chain_clusters.csv` | GNN cluster assignments |
+| `results/confirmed_mule_chains.csv` | Final scored mule chains ← **used by SAR** |
 
-## Datasets Generated
+---
 
-Throughout the pipeline, several datasets are predictably generated across stages:
+## Running the Web Platform
 
-- **`markov_steady_states.csv`**: Contains account IDs, their ground-truth labels (if available), state probabilities (`pi_S1` through `pi_S5`), and an `anomaly_score`.
-- **`bfs_transaction_paths.csv`**: A granular edge list of transaction hops within each identified chain. Includes source, destination, roles, elapsed time, transaction amounts, and anomaly scores.
-- **`bfs_chain_summary.csv`**: Aggregated statistics for each chain, such as total flow amount, transaction counts, depth, execution time span, and proportion of known/suspected mule nodes within the chain.
-- **`results/chain_clusters.csv`**: Maps `chain_id` from the BFS step to learned `cluster_label` outputs from HDBSCAN/K-Means techniques representing distinct structural/behavioral patterns.
-- **`results/confirmed_mule_chains.csv`**: The master final output containing the chains explicitly marked with `confirmed_mule_chain = 1` based on the GMM threshold logic.
+> The pipeline must be run at least once before starting the backend.
+
+### Terminal 1 – Backend API
+
+```bash
+cd backend
+source mulenv/bin/activate      # or: venv/bin/activate from root
+python server.py
+# → Running on http://localhost:5001
+```
+
+### Terminal 2 – Frontend
+
+```bash
+cd web
+npm run dev
+# → Running on http://localhost:3001
+```
+
+Open **http://localhost:3001** in your browser.  
+Log in via the BiometricGate, then use the navbar to navigate.
+
+---
+
+## SAR Investigation
+
+The **SAR Intel** button in the navbar opens the investigation page.
+
+1. Enter an Account ID (must appear in `results/confirmed_mule_chains.csv`)
+2. Click **Generate SAR Report**
+3. The backend calls `SAR/ragv3.py` which:
+   - Loads `BGLR2/results/confirmed_mule_chains.csv` directly
+   - Retrieves AML legal context from `SAR/legal_docs/` via FAISS
+   - Calls Gemini 2.5 Flash to classify and generate the SAR
+4. The report renders in structured sections — click **Download PDF** to export
+
+### SAR environment variable
+
+```bash
+# SAR/.env  (create from SAR/.exampleenv)
+GOOGLE_API_KEY=your_gemini_api_key_here
+```
+
+> The backend auto-detects `SAR/langenv/bin/python` and uses it to run `ragv3.py`. If that venv is missing it falls back to the current Python interpreter (which must then have the SAR dependencies installed).
+
+---
+
+## Environment Variables
+
+| File | Key | Description |
+|---|---|---|
+| `SAR/.env` | `GOOGLE_API_KEY` | Gemini API key for LLM calls |
+
+Copy the example and fill in your key:
+
+```bash
+cp SAR/.exampleenv SAR/.env
+# then edit SAR/.env
+```

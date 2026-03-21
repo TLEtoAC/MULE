@@ -14,9 +14,10 @@ export default function Navbar() {
 
                 {/* Links */}
                 <div className="hidden md:flex items-center gap-6 bg-black/20 px-6 py-1.5 rounded-full border border-white/5">
-                    {['Home', 'RBI Brain', 'Banks', 'Network', 'Enforcement', 'About'].map((item, i) => (
+                    {[['Home', ''], ['RBI Brain', ''], ['Banks', ''], ['Network', ''], ['Enforcement', ''], ['About', '']].map(([item, hash], i) => (
                         <button
                             key={item}
+                            onClick={() => hash ? (window.location.hash = hash) : (window.location.hash = '')}
                             className={`text-xs font-[Inter] uppercase tracking-[0.15em] transition-colors ${i === 0 ? 'text-[#6FFAFF]' : 'text-gray-400 hover:text-white'} bg-transparent border-none cursor-pointer`}
                         >
                             {item}
@@ -32,8 +33,11 @@ export default function Navbar() {
                     >
                         Upload & Analyze
                     </button>
-                    <button className="px-5 py-2 bg-[#6FFAFF]/10 border border-[#6FFAFF]/30 rounded-full text-[#6FFAFF] text-[10px] font-bold uppercase tracking-widest hover:bg-[#6FFAFF] hover:text-black transition-all cursor-pointer">
-                        Scan Transaction
+                    <button
+                        onClick={() => window.location.hash = '#sar'}
+                        className="px-5 py-2 bg-[#6FFAFF]/10 border border-[#6FFAFF]/30 rounded-full text-[#6FFAFF] text-[10px] font-bold uppercase tracking-widest hover:bg-[#6FFAFF] hover:text-black transition-all cursor-pointer"
+                    >
+                        SAR Intel
                     </button>
                 </div>
             </div>

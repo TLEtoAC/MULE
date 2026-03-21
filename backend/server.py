@@ -15,6 +15,7 @@ from datetime import datetime
 import uuid
 import threading
 import subprocess
+import json
 
 app = Flask(__name__)
 # Max upload size: 50MB (adjust as needed)
@@ -572,6 +573,136 @@ def get_statistics():
         import traceback
         traceback.print_exc()
         return jsonify({'error': str(e)}), 500
+
+
+
+# ─── SAR Investigation ────────────────────────────────────────────────────────
+
+SAR_DIR    = os.path.join(BASE_DIR, "SAR")
+SAR_SCRIPT = os.path.join(SAR_DIR, "ragv3.py")
+# Read directly from BGLR2 output – no file copying
+BGLR2_CONFIRMED_MULES = os.path.join(BASE_DIR, "BGLR2", "results", "confirmed_mule_chains.csv")
+
+sar_jobs = {}
+
+def run_sar_thread(job_id, account_id):
+    """Background thread: stream ragv3.py output to terminal in real time."""
+    sar_jobs[job_id] = {
+        'status': 'running',
+        'output': None,
+        'error': None,
+        'account_id': account_id
+    }
+
+    sep = "=" * 70
+    print(f"\n{sep}")
+    print(f"  [SAR] Job started  : {job_id}")
+    print(f"  [SAR] Account ID   : {account_id}")
+    print(f"  [SAR] CSV source   : {BGLR2_CONFIRMED_MULES}")
+    print(f"{sep}\n")
+
+    try:
+        # Prefer the SAR langenv python; fall back to current interpreter
+        sar_python = os.path.join(SAR_DIR, "langenv", "bin", "python")
+        if not os.path.exists(sar_python):
+            sar_python = sys.executable
+        print(f"  [SAR] Using python : {sar_python}")
+        print(f"  [SAR] Script       : {SAR_SCRIPT}")
+        print(f"  [SAR] Launching ragv3.py …\n")
+
+        # Stream stdout + stderr together so we see everything live
+        process = subprocess.Popen(
+            [sar_python, SAR_SCRIPT, account_id, BGLR2_CONFIRMED_MULES],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,   # merge stderr → stdout
+            text=True,
+            bufsize=1                   # line-buffered
+        )
+
+        collected_lines = []
+        json_line = None
+
+        for raw_line in iter(process.stdout.readline, ''):
+            line = raw_line.rstrip()
+            print(f"  [SAR] {line}")          # live terminal echo
+
+            stripped = line.strip()
+            if stripped:
+                collected_lines.append(stripped)
+                # Capture the last JSON object emitted (our structured output)
+                if stripped.startswith('{'):
+                    json_line = stripped
+
+        process.wait()
+        print(f"\n  [SAR] Process exited with code {process.returncode}")
+
+        if process.returncode != 0:
+            stderr_hint = collected_lines[-5:] if collected_lines else ["(no output)"]
+            err_msg = " | ".join(stderr_hint)
+            print(f"  [SAR] ✗ Error: {err_msg}\n")
+            sar_jobs[job_id]['status'] = 'error'
+            sar_jobs[job_id]['error'] = err_msg
+            return
+
+        if json_line is None:
+            print(f"  [SAR] ✗ No JSON output found in ragv3.py stdout\n")
+            sar_jobs[job_id]['status'] = 'error'
+            sar_jobs[job_id]['error'] = "No JSON output from ragv3.py"
+            return
+
+        parsed = json.loads(json_line)
+        if 'error' in parsed:
+            print(f"  [SAR] ✗ ragv3.py returned error: {parsed['error']}\n")
+            sar_jobs[job_id]['status'] = 'error'
+            sar_jobs[job_id]['error'] = parsed['error']
+        else:
+            chain_count = parsed.get('total_chains', '?')
+            print(f"  [SAR] ✓ Complete — {chain_count} chain(s) generated for {account_id}")
+            print(f"{sep}\n")
+            sar_jobs[job_id]['status'] = 'complete'
+            sar_jobs[job_id]['output'] = parsed
+
+    except Exception as e:
+        print(f"  [SAR] ✗ Exception: {e}\n")
+        sar_jobs[job_id]['status'] = 'error'
+        sar_jobs[job_id]['error'] = str(e)
+
+
+
+@app.route('/api/sar/generate', methods=['POST'])
+def sar_generate():
+    """Start a SAR generation job for 'accountId'."""
+    try:
+        body = request.get_json(force=True, silent=True) or {}
+        account_id = (body.get('accountId') or '').strip()
+        if not account_id:
+            return jsonify({'error': 'accountId is required'}), 400
+
+        if not os.path.exists(BGLR2_CONFIRMED_MULES):
+            return jsonify({'error': 'BGLR2 results not found – run the pipeline first'}), 400
+
+        job_id = str(uuid.uuid4())
+        thread = threading.Thread(target=run_sar_thread, args=(job_id, account_id), daemon=True)
+        thread.start()
+
+        return jsonify({'jobId': job_id, 'status': 'running'}), 202
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+
+@app.route('/api/sar/status/<job_id>', methods=['GET'])
+def sar_status(job_id):
+    """Poll the status of a SAR generation job."""
+    if job_id not in sar_jobs:
+        return jsonify({'error': 'SAR job not found'}), 404
+    job = sar_jobs[job_id]
+    return jsonify({
+        'jobId': job_id,
+        'status': job['status'],
+        'accountId': job.get('account_id'),
+        'output': job.get('output'),
+        'error': job.get('error')
+    })
 
 
 @app.errorhandler(404)

@@ -11,6 +11,7 @@ import BiometricGate from './components/ui/BiometricGate';
 import ErrorBoundary from './features/transaction-analysis/components/ErrorBoundary';
 
 const TransactionAnalysis = React.lazy(() => import('./features/transaction-analysis/components/TransactionAnalysis'));
+const SARInvestigation = React.lazy(() => import('./features/sar/SARInvestigation'));
 
 function App() {
   const [authenticated, setAuthenticated] = React.useState(false);
@@ -72,6 +73,14 @@ function App() {
               <Suspense fallback={<div className="h-screen w-full flex items-center justify-center text-[#6FFAFF]">LOADING ANALYSIS...</div>}>
                 <ErrorBoundary>
                   <TransactionAnalysis />
+                </ErrorBoundary>
+              </Suspense>
+            )}
+
+            {currentPage === 'sar' && (
+              <Suspense fallback={<div className="h-screen w-full flex items-center justify-center text-[#6FFAFF]">LOADING SAR ENGINE...</div>}>
+                <ErrorBoundary>
+                  <SARInvestigation />
                 </ErrorBoundary>
               </Suspense>
             )}

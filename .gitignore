@@ -1,16 +1,137 @@
-*.csv
-*.zip
-/data
-*.pyc
-.venv
-.vscode
-.env
-*.pt
-venv/
-venv
-node_modules/
-.vite/
+# ══════════════════════════════════════════════════════════════
+#  MULE / DETECTRA – Root .gitignore
+#  Covers: Python, Node/Vite, Jupyter, macOS, VS Code, data files
+# ══════════════════════════════════════════════════════════════
+
+
+# ── macOS ─────────────────────────────────────────────────────
+.DS_Store
+.AppleDouble
+.LSOverride
+Icon?
+._*
+.Spotlight-V100
+.Trashes
+
+
+# ── Python ────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg
+*.egg-info/
 dist/
 build/
-.github/
-BGLR/
+.eggs/
+MANIFEST
+pip-log.txt
+.hypothesis/
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+.tox/
+.nox/
+.mypy_cache/
+.dmypy.json
+dmypy.json
+.pyre/
+.pytype/
+cython_debug/
+.pdm.toml
+.pdm-python
+.pdm-build/
+__pypackages__/
+
+# ── Virtual Environments ──────────────────────────────────────
+.env
+.venv
+venv/
+env/
+ENV/
+env.bak/
+venv.bak/
+# Project-specific venvs
+mulenv/
+muleenv/
+langenv/
+BGLR2/venv/
+SAR/langenv/
+backend/mulenv/
+
+# ── Environment / Secrets ─────────────────────────────────────
+*.env
+.env.*
+!.env.example
+
+
+# ── Jupyter ───────────────────────────────────────────────────
+.ipynb_checkpoints/
+*.ipynb
+
+
+# ── Node / Vite (web/) ────────────────────────────────────────
+node_modules/
+web/dist/
+web/.vite/
+web/build/
+*.tsbuildinfo
+
+
+# ── Large Data & Model Files ──────────────────────────────────
+# Raw / synthetic datasets
+synthetic_mule_transactions.csv
+
+# Pipeline intermediate & output CSVs
+markov_steady_states.csv
+bfs_transaction_paths.csv
+bfs_chain_summary.csv
+bfs_evaluation.txt
+
+# BGLR2 intermediate data
+BGLR2/data/
+BGLR2/output/
+
+# PyTorch model weights
+*.pt
+*.pth
+*.ckpt
+
+# FAISS indexes
+*.faiss
+*.index
+
+# Zip / archives
+*.zip
+*.tar.gz
+*.gz
+
+
+# ── Results (keep structure, ignore generated outputs) ────────
+results/*.csv
+results/*.txt
+results/*.json
+BGLR2/results/*.csv
+BGLR2/results/*.json
+
+# SAR stale copy (fetched live from BGLR2/results now)
+SAR/confirmed_mule_chains.csv
+
+
+# ── IDE / Editor ──────────────────────────────────────────────
+.vscode/
+.idea/
+.kiro/
+*.swp
+*.swo
+*~
+
+
+# ── Misc ──────────────────────────────────────────────────────
+*.log
+*.manifest
+*.spec
+.cache
+.scrapy
+/site
