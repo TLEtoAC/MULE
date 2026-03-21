@@ -100,6 +100,8 @@ Analyze the transaction chain below and identify suspicious patterns:
 
 {chain_text}
 
+All monetary values are in Indian Rupees (INR, ₹).
+
 Focus on:
 - High-value transfers
 - Rapid movement (time span)
@@ -126,6 +128,8 @@ Layering / Smurfing / LowRisk
 
 layering_prompt = ChatPromptTemplate.from_template("""
 You are an AML analyst generating a SAR for a LAYERING case.
+
+All monetary values are in Indian Rupees (INR, ₹). Use the ₹ symbol, never $.
 
 Account Under Investigation: {account_id}
 Chain ID: {chain_id}
@@ -164,6 +168,8 @@ Generate a detailed SAR covering:
 smurfing_prompt = ChatPromptTemplate.from_template("""
 You are an AML analyst generating a SAR for a SMURFING case.
 
+All monetary values are in Indian Rupees (INR, ₹). Use the ₹ symbol, never $.
+
 Account Under Investigation: {account_id}
 Chain ID: {chain_id}
 Cluster Label: {cluster_label}
@@ -200,6 +206,8 @@ Generate a detailed SAR covering:
 
 lowrisk_prompt = ChatPromptTemplate.from_template("""
 You are an AML analyst generating a SAR for a LOW RISK case.
+
+All monetary values are in Indian Rupees (INR, ₹). Use the ₹ symbol, never $.
 
 Account Under Investigation: {account_id}
 Chain ID: {chain_id}
