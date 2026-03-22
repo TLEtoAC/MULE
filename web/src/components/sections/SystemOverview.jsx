@@ -63,18 +63,21 @@ export default function SystemOverview() {
                         title="Central Intelligence Core"
                         subtitle="The RBI brain overseeing all banks"
                         image="/assets/cia.png"
+                        hash="rbi"
                         delay={0.2}
                     />
                     <CoreCard
                         title="Bank Intelligence Layer"
                         subtitle="Advanced analytics for all connected banks"
                         image="/assets/bank.png"
+                        hash="banks"
                         delay={0.4}
                     />
                     <CoreCard
                         title="Mule Network Graph"
                         subtitle="Visualizing suspicious transaction patterns"
                         image="/assets/network.png"
+                        hash="network"
                         delay={0.6}
                     />
                 </motion.div>
@@ -83,7 +86,7 @@ export default function SystemOverview() {
     );
 }
 
-function CoreCard({ title, subtitle, image, delay }) {
+function CoreCard({ title, subtitle, image, delay, hash }) {
     return (
         <motion.div
             initial={{ opacity: 0, y: 30 }}
@@ -111,7 +114,10 @@ function CoreCard({ title, subtitle, image, delay }) {
                     <p className="text-lg text-gray-500 font-[Inter] mb-8 max-w-[280px]">
                         {subtitle}
                     </p>
-                    <button className="group relative px-8 py-3 bg-[#6FFAFF]/5 backdrop-blur-xl border border-[#6FFAFF]/30 text-black font-bold uppercase tracking-[0.2em] hover:bg-[#6FFAFF] hover:text-black transition-all duration-300 rounded-sm overflow-hidden min-w-[180px]">
+                    <button
+                        onClick={() => { window.location.hash = `#${hash}`; }}
+                        className="group relative px-8 py-3 bg-[#6FFAFF]/5 backdrop-blur-xl border border-[#6FFAFF]/30 text-[#6FFAFF] font-bold uppercase tracking-[0.2em] hover:bg-[#6FFAFF] hover:text-black transition-all duration-300 rounded-sm overflow-hidden min-w-[180px]"
+                    >
                         <span className="relative z-10">Explore</span>
                         <div className="absolute inset-0 bg-[#6FFAFF] transform scale-x-0 group-hover:scale-x-100 transition-transform origin-left duration-300 z-0"></div>
                     </button>

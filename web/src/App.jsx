@@ -12,6 +12,23 @@ import ErrorBoundary from './features/transaction-analysis/components/ErrorBound
 
 const TransactionAnalysis = React.lazy(() => import('./features/transaction-analysis/components/TransactionAnalysis'));
 const SARInvestigation = React.lazy(() => import('./features/sar/SARInvestigation'));
+const RBIBrain = React.lazy(() => import('./features/rbi/RBIBrain'));
+const Banks = React.lazy(() => import('./features/banks/Banks'));
+const Network = React.lazy(() => import('./features/network/Network'));
+const Enforcement = React.lazy(() => import('./features/enforcement/Enforcement'));
+const About = React.lazy(() => import('./features/about/About'));
+
+const PageLoader = ({ label = 'LOADING' }) => (
+  <div className="h-screen w-full flex items-center justify-center">
+    <div className="flex flex-col items-center gap-4">
+      <div className="relative w-12 h-12">
+        <div className="absolute inset-0 rounded-full border-2 border-[#6FFAFF]/20 animate-ping" />
+        <div className="absolute inset-2 rounded-full border-2 border-[#6FFAFF] animate-pulse" />
+      </div>
+      <span className="text-[#6FFAFF] text-xs font-[Rajdhani] uppercase tracking-[0.4em]">{label}...</span>
+    </div>
+  </div>
+);
 
 function App() {
   const [authenticated, setAuthenticated] = React.useState(false);
@@ -19,16 +36,13 @@ function App() {
   const [currentPage, setCurrentPage] = React.useState('home');
   const { initAudio, playClick, playHover } = useAudioSystem();
 
-  // Listen for hash changes
   React.useEffect(() => {
     const handleHashChange = () => {
       const hash = window.location.hash.slice(1);
       setCurrentPage(hash || 'home');
     };
-
     window.addEventListener('hashchange', handleHashChange);
-    handleHashChange(); // Check initial hash
-
+    handleHashChange();
     return () => window.removeEventListener('hashchange', handleHashChange);
   }, []);
 
@@ -38,7 +52,6 @@ function App() {
         {!authenticated && (
           <BiometricGate key="gate" onVerified={() => setAuthenticated(true)} />
         )}
-
         {authenticated && loading && (
           <Preloader key="preloader" onComplete={() => setLoading(false)} />
         )}
@@ -48,21 +61,19 @@ function App() {
         <>
           <SonarRipple />
           <CustomCursor />
-          {/* CRT Scanline Effect */}
-          <div className="fixed inset-0 pointer-events-none z-[9999] opacity-[0.03]" style={{ background: 'linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%), linear-gradient(90deg, rgba(255, 0, 0, 0.06), rgba(0, 255, 0, 0.02), rgba(0, 0, 255, 0.06))', backgroundSize: '100% 2px, 3px 100%' }}></div>
-
+          {/* CRT Scanline */}
+          <div className="fixed inset-0 pointer-events-none z-[9999] opacity-[0.03]" style={{ background: 'linear-gradient(rgba(18,16,16,0) 50%,rgba(0,0,0,0.25) 50%),linear-gradient(90deg,rgba(255,0,0,0.06),rgba(0,255,0,0.02),rgba(0,0,255,0.06))', backgroundSize: '100% 2px,3px 100%' }} />
           {/* Vignette */}
-          <div className="fixed inset-0 pointer-events-none z-[9998] bg-[radial-gradient(circle_at_center,transparent_0%,rgba(0,0,0,0.4)_100%)]"></div>
+          <div className="fixed inset-0 pointer-events-none z-[9998] bg-[radial-gradient(circle_at_center,transparent_0%,rgba(0,0,0,0.4)_100%)]" />
 
           <Navbar />
 
           <main>
             {currentPage === 'home' && (
               <>
-                <Suspense fallback={<div className="h-screen w-full flex items-center justify-center text-[#6FFAFF]">INITIALIZING...</div>}>
+                <Suspense fallback={<PageLoader label="INITIALIZING" />}>
                   <Hero />
                 </Suspense>
-
                 <Suspense fallback={null}>
                   <SystemOverview />
                 </Suspense>
@@ -70,22 +81,47 @@ function App() {
             )}
 
             {currentPage === 'analysis' && (
-              <Suspense fallback={<div className="h-screen w-full flex items-center justify-center text-[#6FFAFF]">LOADING ANALYSIS...</div>}>
-                <ErrorBoundary>
-                  <TransactionAnalysis />
-                </ErrorBoundary>
+              <Suspense fallback={<PageLoader label="LOADING ANALYSIS" />}>
+                <ErrorBoundary><TransactionAnalysis /></ErrorBoundary>
               </Suspense>
             )}
 
             {currentPage === 'sar' && (
-              <Suspense fallback={<div className="h-screen w-full flex items-center justify-center text-[#6FFAFF]">LOADING SAR ENGINE...</div>}>
-                <ErrorBoundary>
-                  <SARInvestigation />
-                </ErrorBoundary>
+              <Suspense fallback={<PageLoader label="LOADING SAR ENGINE" />}>
+                <ErrorBoundary><SARInvestigation /></ErrorBoundary>
               </Suspense>
             )}
 
-            {/* Brand Footer */}
+            {currentPage === 'rbi' && (
+              <Suspense fallback={<PageLoader label="LOADING RBI BRAIN" />}>
+                <ErrorBoundary><RBIBrain /></ErrorBoundary>
+              </Suspense>
+            )}
+
+            {currentPage === 'banks' && (
+              <Suspense fallback={<PageLoader label="LOADING BANKS" />}>
+                <ErrorBoundary><Banks /></ErrorBoundary>
+              </Suspense>
+            )}
+
+            {currentPage === 'network' && (
+              <Suspense fallback={<PageLoader label="LOADING NETWORK" />}>
+                <ErrorBoundary><Network /></ErrorBoundary>
+              </Suspense>
+            )}
+
+            {currentPage === 'enforcement' && (
+              <Suspense fallback={<PageLoader label="LOADING ENFORCEMENT" />}>
+                <ErrorBoundary><Enforcement /></ErrorBoundary>
+              </Suspense>
+            )}
+
+            {currentPage === 'about' && (
+              <Suspense fallback={<PageLoader label="LOADING" />}>
+                <ErrorBoundary><About /></ErrorBoundary>
+              </Suspense>
+            )}
+
             <footer className="fixed bottom-0 left-0 w-full py-6 text-center z-40 pointer-events-none">
               <p className="text-[10px] text-[#6FFAFF]/40 font-[Inter] uppercase tracking-[0.3em]">
                 DETECTRA – The Intelligence Layer of India's Financial System

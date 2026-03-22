@@ -64,6 +64,8 @@ backend/mulenv/
 *.env
 .env.*
 !.env.example
+backend/.env
+SAR/.env
 
 
 # ── Jupyter ───────────────────────────────────────────────────
@@ -82,6 +84,9 @@ web/build/
 # ── Large Data & Model Files ──────────────────────────────────
 # Raw / synthetic datasets
 synthetic_mule_transactions.csv
+accounts.csv
+mule_chains.csv
+sar_reports.csv
 
 # Pipeline intermediate & output CSVs
 markov_steady_states.csv
