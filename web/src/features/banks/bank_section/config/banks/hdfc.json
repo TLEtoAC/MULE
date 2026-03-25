@@ -1,0 +1,30 @@
+{
+  "bank_id": "hdfc",
+  "display_name": "HDFC Bank",
+  "logo": "/assets/logos/hdfc.jpg",
+  "db_path": "data/hdfc/hdfc_mule.db",
+  "data_sources": {
+    "raw_csv": "../Data/Raw/HDFC.csv",
+    "engineered_csv": "../Data/Engineered/HDFC_Engineered.csv",
+    "scored_csv": "../Data/Scored/HDFC_Scored.csv"
+  },
+  "allowed_roles": [
+    "analyst",
+    "supervisor",
+    "admin"
+  ],
+  "default_thresholds": {
+    "high_value_tx": 900000,
+    "ctr_threshold": 1000000,
+    "velocity_daily_max": 20,
+    "dormancy_months": 3
+  },
+  "theme_overrides": {
+    "accent_color": "#004B87",
+    "gradient": "linear-gradient(135deg, #004B87 0%, #002244 100%)"
+  },
+  "pipeline_settings": {
+    "input_dir": "data/hdfc/input",
+    "output_dir": "data/hdfc/output"
+  }
+}

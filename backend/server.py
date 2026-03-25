@@ -28,6 +28,16 @@ CORS(app)
 
 # File paths - relative to project root
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+# Engineered dataset paths
+ENGINEERED_DIR = os.path.join(BASE_DIR, "Data", "Engineered")
+ENGINEERED_BANKS = {
+    'SBI':  os.path.join(ENGINEERED_DIR, "SBI_Engineered.csv"),
+    'BOM':  os.path.join(ENGINEERED_DIR, "BOM_Engineered.csv"),
+    'HDFC': os.path.join(ENGINEERED_DIR, "HDFC_Engineered.csv"),
+    'PNB':  os.path.join(ENGINEERED_DIR, "PNB_Engineered.csv"),
+    'AXIS': os.path.join(ENGINEERED_DIR, "AXIS_Engineered.csv"),
+}
 MARKOV_FILE = os.path.join(BASE_DIR, "markov_steady_states.csv")
 BFS_PATHS_FILE = os.path.join(BASE_DIR, "bfs_transaction_paths.csv")
 BFS_SUMMARY_FILE = os.path.join(BASE_DIR, "bfs_chain_summary.csv")
@@ -91,6 +101,25 @@ def load_all_data():
                 data_cache[key] = pd.DataFrame()
 
         print("✓ All pipeline data loaded successfully\n")
+
+        # ── Load Engineered Bank Datasets ──────────────────────────────────
+        eng_frames = []
+        for bank_key, path in ENGINEERED_BANKS.items():
+            if os.path.exists(path):
+                try:
+                    df = pd.read_csv(path, low_memory=False)
+                    df['_bank'] = bank_key
+                    eng_frames.append(df)
+                    print(f"✓ Loaded engineered data: {bank_key} ({len(df)} rows)")
+                except Exception as ex:
+                    print(f"⚠ Could not load {bank_key}: {ex}")
+        if eng_frames:
+            data_cache['engineered'] = pd.concat(eng_frames, ignore_index=True)
+            print(f"✓ Combined engineered dataset: {len(data_cache['engineered'])} rows")
+        else:
+            data_cache['engineered'] = pd.DataFrame()
+            print("⚠ No engineered datasets found")
+
         return True
         
     except Exception as e:
@@ -1216,6 +1245,440 @@ def user_alerts():
                 'severity': str(row.get('alert_severity', 'medium')),
             })
         return jsonify({'alerts': alerts})
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+
+@app.errorhandler(404)
+def not_found(e):
+    return jsonify({'error': 'Endpoint not found'}), 404
+
+
+# ─── Engineered Dataset Helpers ───────────────────────────────────────────────
+
+def _eng():
+    return data_cache.get('engineered', pd.DataFrame())
+
+def _clean(val):
+    """Convert numpy types to Python native for JSON serialisation."""
+    if hasattr(val, 'item'):
+        return val.item()
+    if isinstance(val, float) and (np.isnan(val) or np.isinf(val)):
+        return None
+    return val
+
+def _row_to_dict(row):
+    return {k: _clean(v) for k, v in row.items()}
+
+
+# ─── Enforcement: User Login ──────────────────────────────────────────────────
+
+@app.route('/api/enforcement/user-login', methods=['POST'])
+def enforcement_user_login():
+    """Verify Aadhaar + AccountID and return masked profile."""
+    try:
+        body = request.get_json(force=True, silent=True) or {}
+        account_id = str(body.get('accountId', '')).strip()
+        aadhaar_raw = str(body.get('aadhaar', '')).strip().replace(' ', '')
+
+        if not account_id or not aadhaar_raw:
+            return jsonify({'error': 'accountId and aadhaar are required'}), 400
+
+        eng = _eng()
+        if eng.empty:
+            return jsonify({'error': 'Dataset not loaded'}), 500
+
+        # Normalise Aadhaar column (may have spaces)
+        eng['_aadhaar_norm'] = eng['Aadhaar'].astype(str).str.replace(' ', '', regex=False)
+
+        match = eng[
+            (eng['AccountID'].astype(str).str.strip() == account_id) &
+            (eng['_aadhaar_norm'] == aadhaar_raw)
+        ]
+
+        if match.empty:
+            return jsonify({'error': 'No account found. Please check your Account ID and Aadhaar number.'}), 404
+
+        row = match.iloc[0]
+
+        # Mask sensitive fields
+        name = str(row.get('Name', ''))
+        phone = str(row.get('PhoneNumber', ''))
+        masked_phone = phone[:4] + '****' + phone[-2:] if len(phone) >= 6 else phone
+        aadhaar_disp = '****  ****  ' + aadhaar_raw[-4:] if len(aadhaar_raw) >= 4 else '****'
+
+        return jsonify({
+            'accountId': account_id,
+            'name': name,
+            'maskedPhone': masked_phone,
+            'maskedAadhaar': aadhaar_disp,
+            'bank': str(row.get('_bank', '')),
+            'accountType': str(row.get('AccountType', '')),
+            'accountStatus': str(row.get('AccountStatus', '')),
+            'branchCode': str(row.get('BranchCode', '')),
+            'city': str(row.get('Address_City', '')),
+            'riskCategory': str(row.get('RiskCategory', '')),
+            'kycLevel': str(row.get('KYCLevel', '')),
+        })
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+
+@app.route('/api/enforcement/user-profile/<account_id>', methods=['GET'])
+def enforcement_user_profile(account_id):
+    """Full risk profile + recent transactions for a verified account."""
+    try:
+        eng = _eng()
+        if eng.empty:
+            return jsonify({'error': 'Dataset not loaded'}), 500
+
+        rows = eng[eng['AccountID'].astype(str).str.strip() == account_id]
+        if rows.empty:
+            return jsonify({'error': 'Account not found'}), 404
+
+        # Account meta (first row)
+        meta = rows.iloc[0]
+
+        # Transaction history (all rows for this account, sorted by timestamp)
+        tx_cols = ['transaction_id', 'transaction_timestamp', 'Amount', 'TxnType',
+                   'payment_system', 'sender_bank_code', 'RiskCategory', 'utr_number']
+        tx_cols_present = [c for c in tx_cols if c in rows.columns]
+        transactions = rows[tx_cols_present].sort_values(
+            'transaction_timestamp', ascending=False
+        ).head(30).fillna('').to_dict(orient='records')
+
+        # Risk stats
+        risk_cat = str(meta.get('RiskCategory', 'Low'))
+        total_tx = len(rows)
+        total_debit = float(rows[rows['TxnType'] == 'Debit']['Amount'].sum()) if 'TxnType' in rows.columns and 'Amount' in rows.columns else 0
+        total_credit = float(rows[rows['TxnType'] == 'Credit']['Amount'].sum()) if 'TxnType' in rows.columns and 'Amount' in rows.columns else 0
+
+        # Alerts: high-risk transactions
+        alerts = []
+        if 'Amount' in rows.columns:
+            high_val = rows[rows['Amount'] >= 500000]
+            for _, r in high_val.head(5).iterrows():
+                alerts.append({
+                    'type': 'large_transaction',
+                    'amount': float(r['Amount']),
+                    'timestamp': str(r.get('transaction_timestamp', '')),
+                    'severity': 'critical' if float(r['Amount']) >= 1000000 else 'high',
+                    'message': f"Transaction of ₹{float(r['Amount']):,.0f} detected"
+                })
+
+        # SAR deadline: if risk is High/Critical, SAR due within 7 days of last tx
+        sar_deadline = None
+        sar_days_left = None
+        if risk_cat.lower() in ('high', 'critical', 'medium risk', 'high risk'):
+            last_tx_date = str(meta.get('LastTransactionDate', ''))
+            if last_tx_date:
+                try:
+                    from datetime import timedelta
+                    last_dt = datetime.strptime(last_tx_date[:10], '%Y-%m-%d')
+                    deadline_dt = last_dt + timedelta(days=7)
+                    sar_deadline = deadline_dt.strftime('%Y-%m-%d')
+                    sar_days_left = (deadline_dt - datetime.now()).days
+                except Exception:
+                    pass
+
+        return jsonify({
+            'accountId': account_id,
+            'name': str(meta.get('Name', '')),
+            'bank': str(meta.get('_bank', '')),
+            'accountType': str(meta.get('AccountType', '')),
+            'accountStatus': str(meta.get('AccountStatus', '')),
+            'branchCode': str(meta.get('BranchCode', '')),
+            'city': str(meta.get('Address_City', '')),
+            'state': str(meta.get('Address_State', '')),
+            'riskCategory': risk_cat,
+            'kycLevel': str(meta.get('KYCLevel', '')),
+            'kycRefreshDue': str(meta.get('KYC_RefreshDue', '')),
+            'income': _clean(meta.get('Income')),
+            'occupation': str(meta.get('Occupation', '')),
+            'accountOpenDate': str(meta.get('AccountOpeningDate', '')),
+            'lastTransactionDate': str(meta.get('LastTransactionDate', '')),
+            'totalTransactions': total_tx,
+            'totalDebit': round(total_debit, 2),
+            'totalCredit': round(total_credit, 2),
+            'netFlow': round(total_credit - total_debit, 2),
+            'transactions': transactions,
+            'alerts': alerts,
+            'sarDeadline': sar_deadline,
+            'sarDaysLeft': sar_days_left,
+        })
+    except Exception as e:
+        import traceback; traceback.print_exc()
+        return jsonify({'error': str(e)}), 500
+
+
+# ─── Network: Graph Data ──────────────────────────────────────────────────────
+
+@app.route('/api/network/graph-data', methods=['GET'])
+def network_graph_data():
+    """Force-graph nodes and edges from engineered dataset."""
+    try:
+        eng = _eng()
+        if eng.empty:
+            return jsonify({'nodes': [], 'edges': []})
+
+        limit = int(request.args.get('limit', 300))
+        bank_filter = request.args.get('bank', '')
+
+        df = eng.copy()
+        if bank_filter:
+            df = df[df['_bank'] == bank_filter.upper()]
+
+        # Sample for performance
+        df = df.head(limit)
+
+        # Build nodes from AccountID
+        node_map = {}
+        for _, row in df.iterrows():
+            aid = str(row['AccountID'])
+            if aid not in node_map:
+                risk = str(row.get('RiskCategory', 'Low')).lower()
+                node_map[aid] = {
+                    'id': aid,
+                    'name': str(row.get('Name', aid)),
+                    'bank': str(row.get('_bank', '')),
+                    'city': str(row.get('Address_City', '')),
+                    'risk': risk,
+                    'riskScore': _clean(row.get('RiskScore', 0)) or 0,
+                    'accountType': str(row.get('AccountType', '')),
+                    'isFlagged': risk in ('high', 'high risk', 'critical'),
+                }
+
+        # Build edges from sender → receiver columns
+        edges = []
+        seen_edges = set()
+        src_col = 'sender_bank_code' if 'sender_bank_code' in df.columns else None
+        rcv_col = None
+        for c in df.columns:
+            if 'receiver' in c.lower() and 'bank' in c.lower():
+                rcv_col = c
+                break
+
+        if src_col and rcv_col:
+            for _, row in df.iterrows():
+                src = str(row['AccountID'])
+                dst_bank = str(row.get(rcv_col, ''))
+                # Find a node in that bank to connect to
+                bank_nodes = [n for n in node_map if node_map[n]['bank'] == dst_bank]
+                if bank_nodes:
+                    dst = bank_nodes[0]
+                    key = f"{src}_{dst}"
+                    if key not in seen_edges and src != dst:
+                        seen_edges.add(key)
+                        edges.append({
+                            'source': src,
+                            'target': dst,
+                            'amount': _clean(row.get('Amount', 0)) or 0,
+                            'txType': str(row.get('TxnType', '')),
+                        })
+
+        return jsonify({'nodes': list(node_map.values()), 'edges': edges[:500]})
+    except Exception as e:
+        import traceback; traceback.print_exc()
+        return jsonify({'error': str(e)}), 500
+
+
+@app.route('/api/network/cross-bank-flow', methods=['GET'])
+def network_cross_bank_flow():
+    """Sankey data: money flow between banks."""
+    try:
+        eng = _eng()
+        if eng.empty:
+            return jsonify({'nodes': [], 'links': []})
+
+        src_col = 'sender_bank_code'
+        rcv_col = None
+        for c in eng.columns:
+            if 'receiver' in c.lower() and 'bank' in c.lower():
+                rcv_col = c
+                break
+
+        if not src_col or not rcv_col or src_col not in eng.columns:
+            return jsonify({'nodes': [], 'links': []})
+
+        flow = eng.groupby([src_col, rcv_col])['Amount'].agg(['sum', 'count']).reset_index()
+        flow.columns = ['source', 'target', 'volume', 'count']
+        flow = flow[flow['source'] != flow['target']].sort_values('volume', ascending=False).head(30)
+
+        all_banks = list(set(flow['source'].tolist() + flow['target'].tolist()))
+        bank_idx = {b: i for i, b in enumerate(all_banks)}
+
+        links = []
+        for _, r in flow.iterrows():
+            links.append({
+                'source': bank_idx[r['source']],
+                'target': bank_idx[r['target']],
+                'value': float(r['volume']),
+                'count': int(r['count']),
+                'sourceBank': r['source'],
+                'targetBank': r['target'],
+            })
+
+        return jsonify({
+            'nodes': [{'id': i, 'name': b} for b, i in bank_idx.items()],
+            'links': links,
+        })
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+
+@app.route('/api/network/velocity-heatmap', methods=['GET'])
+def network_velocity_heatmap():
+    """Transaction count by day-of-week × hour for heatmap."""
+    try:
+        eng = _eng()
+        if eng.empty or 'transaction_timestamp' not in eng.columns:
+            return jsonify({'data': []})
+
+        df = eng[['transaction_timestamp', 'Amount', '_bank']].copy()
+        df['ts'] = pd.to_datetime(df['transaction_timestamp'], errors='coerce')
+        df = df.dropna(subset=['ts'])
+        df['hour'] = df['ts'].dt.hour
+        df['dow'] = df['ts'].dt.dayofweek  # 0=Mon
+
+        heat = df.groupby(['dow', 'hour']).agg(count=('Amount', 'count'), volume=('Amount', 'sum')).reset_index()
+        result = heat.to_dict(orient='records')
+        for r in result:
+            r['count'] = int(r['count'])
+            r['volume'] = float(r['volume'])
+
+        return jsonify({'data': result})
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+
+@app.route('/api/network/path-finder', methods=['POST'])
+def network_path_finder():
+    """BFS path between two account IDs through transaction edges."""
+    try:
+        body = request.get_json(force=True, silent=True) or {}
+        src = str(body.get('source', '')).strip()
+        dst = str(body.get('target', '')).strip()
+        if not src or not dst:
+            return jsonify({'error': 'source and target accountIds required'}), 400
+
+        eng = _eng()
+        if eng.empty:
+            return jsonify({'paths': [], 'found': False})
+
+        # Build adjacency from sender → receiver account columns
+        rcv_acc_col = None
+        for c in eng.columns:
+            if 'receiver' in c.lower() and 'account' in c.lower():
+                rcv_acc_col = c
+                break
+
+        if not rcv_acc_col:
+            return jsonify({'paths': [], 'found': False, 'message': 'No receiver account column found'})
+
+        adj = {}
+        for _, row in eng.iterrows():
+            s = str(row['AccountID'])
+            t = str(row.get(rcv_acc_col, ''))
+            if s and t and s != t:
+                adj.setdefault(s, set()).add(t)
+
+        # BFS
+        from collections import deque
+        queue = deque([[src]])
+        visited = {src}
+        paths_found = []
+        max_depth = 5
+
+        while queue and len(paths_found) < 3:
+            path = queue.popleft()
+            node = path[-1]
+            if node == dst:
+                paths_found.append(path)
+                continue
+            if len(path) >= max_depth:
+                continue
+            for neighbor in adj.get(node, []):
+                if neighbor not in visited:
+                    visited.add(neighbor)
+                    queue.append(path + [neighbor])
+
+        return jsonify({
+            'found': len(paths_found) > 0,
+            'paths': paths_found,
+            'hops': [len(p) - 1 for p in paths_found],
+        })
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+
+@app.route('/api/network/account-deepdive/<account_id>', methods=['GET'])
+def network_account_deepdive(account_id):
+    """360° account profile for node click in graph."""
+    try:
+        eng = _eng()
+        if eng.empty:
+            return jsonify({'error': 'Dataset not loaded'}), 500
+
+        rows = eng[eng['AccountID'].astype(str).str.strip() == account_id]
+        if rows.empty:
+            return jsonify({'error': 'Account not found'}), 404
+
+        meta = rows.iloc[0]
+        total_debit = float(rows[rows['TxnType'] == 'Debit']['Amount'].sum()) if 'TxnType' in rows.columns else 0
+        total_credit = float(rows[rows['TxnType'] == 'Credit']['Amount'].sum()) if 'TxnType' in rows.columns else 0
+
+        recent_tx = []
+        tx_cols = ['transaction_id', 'transaction_timestamp', 'Amount', 'TxnType', 'payment_system']
+        tx_cols_present = [c for c in tx_cols if c in rows.columns]
+        if tx_cols_present:
+            recent_tx = rows[tx_cols_present].sort_values('transaction_timestamp', ascending=False).head(10).fillna('').to_dict(orient='records')
+
+        return jsonify({
+            'accountId': account_id,
+            'name': str(meta.get('Name', '')),
+            'bank': str(meta.get('_bank', '')),
+            'city': str(meta.get('Address_City', '')),
+            'riskCategory': str(meta.get('RiskCategory', '')),
+            'accountType': str(meta.get('AccountType', '')),
+            'accountStatus': str(meta.get('AccountStatus', '')),
+            'kycLevel': str(meta.get('KYCLevel', '')),
+            'totalTransactions': len(rows),
+            'totalDebit': round(total_debit, 2),
+            'totalCredit': round(total_credit, 2),
+            'netFlow': round(total_credit - total_debit, 2),
+            'recentTransactions': recent_tx,
+        })
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+
+@app.route('/api/network/stats', methods=['GET'])
+def network_stats():
+    """Summary stats from engineered dataset for Network overview."""
+    try:
+        eng = _eng()
+        if eng.empty:
+            return jsonify({'totalAccounts': 0, 'highRisk': 0, 'banks': []})
+
+        total = len(eng['AccountID'].unique()) if 'AccountID' in eng.columns else 0
+        high_risk = 0
+        if 'RiskCategory' in eng.columns:
+            high_risk = int(eng[eng['RiskCategory'].str.lower().isin(['high', 'high risk', 'critical'])]['AccountID'].nunique())
+
+        banks = []
+        if '_bank' in eng.columns and 'RiskCategory' in eng.columns:
+            for bank, grp in eng.groupby('_bank'):
+                hr = int(grp[grp['RiskCategory'].str.lower().isin(['high', 'high risk', 'critical'])]['AccountID'].nunique())
+                banks.append({'bank': bank, 'total': int(grp['AccountID'].nunique()), 'highRisk': hr})
+
+        total_volume = float(eng['Amount'].sum()) if 'Amount' in eng.columns else 0
+
+        return jsonify({
+            'totalAccounts': total,
+            'highRisk': high_risk,
+            'totalVolume': total_volume,
+            'banks': banks,
+        })
     except Exception as e:
         return jsonify({'error': str(e)}), 500
 

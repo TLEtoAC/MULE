@@ -1,0 +1,30 @@
+{
+  "bank_id": "pnb",
+  "display_name": "Punjab National Bank",
+  "logo": "/assets/logos/pnb.jpg",
+  "db_path": "data/pnb/pnb_mule.db",
+  "data_sources": {
+    "raw_csv": "../Data/Raw/PNB.csv",
+    "engineered_csv": "../Data/Engineered/PNB_Engineered.csv",
+    "scored_csv": "../Data/Scored/PNB_Scored.csv"
+  },
+  "allowed_roles": [
+    "analyst",
+    "supervisor",
+    "admin"
+  ],
+  "default_thresholds": {
+    "high_value_tx": 900000,
+    "ctr_threshold": 1000000,
+    "velocity_daily_max": 20,
+    "dormancy_months": 3
+  },
+  "theme_overrides": {
+    "accent_color": "#1B3A6B",
+    "gradient": "linear-gradient(135deg, #1B3A6B 0%, #0D1F3C 100%)"
+  },
+  "pipeline_settings": {
+    "input_dir": "data/pnb/input",
+    "output_dir": "data/pnb/output"
+  }
+}
