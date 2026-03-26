@@ -1,39 +1,39 @@
 
 =================================================================
-  BFS CHAIN TRACER â€” EVALUATION REPORT
+  BFS CHAIN TRACER — EVALUATION REPORT
 =================================================================
   Transactions file  : synthetic_mule_transactions.csv
   Markov file        : markov_steady_states.csv
   Seed percentile    : 60th
-  Seed threshold     : 0.280001
+  Seed threshold     : 0.192983
   Max BFS depth      : 20
   Min txn amount     : 0.0
   Time window (days) : unlimited
   Mule ratio cutoff  : 0.0
-  Total accounts     : 9997
-  Ground-truth mules : 2307
-  Candidate chains   : 168
-  Chain sizes        : min=2  max=7467  avg=47.3
-  Max hop depth      : min=1  max=2  avg=1.0
+  Total accounts     : 5000
+  Ground-truth mules : 1000
+  Candidate chains   : 1622
+  Chain sizes        : min=2  max=5029  avg=24.7
+  Max hop depth      : min=1  max=1  avg=1.0
 
   [Markov seed nodes only]
-    Flagged   : 4013  (external nodes dropped: 0)
-    TP=2042  FP=1971  FN=265  TN=5719
-    Accuracy  : 0.7763
-    Precision : 0.5088
-    Recall    : 0.8851
-    F1 Score  : 0.6462
+    Flagged   : 2017  (external nodes dropped: 0)
+    TP=999  FP=1018  FN=1  TN=2982
+    Accuracy  : 0.7962
+    Precision : 0.4953
+    Recall    : 0.9990
+    F1 Score  : 0.6622
 
   [All accounts in BFS chains]
-    Flagged   : 7631  (external nodes dropped: 0)
-    TP=2307  FP=5324  FN=0  TN=2366
-    Accuracy  : 0.4674
-    Precision : 0.3023
-    Recall    : 1.0000
-    F1 Score  : 0.4643
+    Flagged   : 2017  (external nodes dropped: 0)
+    TP=999  FP=1018  FN=1  TN=2982
+    Accuracy  : 0.7962
+    Precision : 0.4953
+    Recall    : 0.9990
+    F1 Score  : 0.6622
 
   Confusion Matrix (BFS chains vs ground truth):
                    Pred: Normal   Pred: Mule
-  Actual: Normal         2366           5324   
-  Actual: Mule            0             2307   
+  Actual: Normal         2982           1018   
+  Actual: Mule            1             999    
 =================================================================

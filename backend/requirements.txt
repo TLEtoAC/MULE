@@ -7,3 +7,4 @@ torch
 torch_geometric
 hdbscan
 scikit-learn
+python-dotenv

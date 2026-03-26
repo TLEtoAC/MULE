@@ -1,0 +1,30 @@
+{
+  "bank_id": "bom",
+  "display_name": "Bank of Maharashtra",
+  "logo": "/assets/logos/bom.jpg",
+  "db_path": "data/bom/bom_mule.db",
+  "data_sources": {
+    "raw_csv": "../Data/Raw/BOM.csv",
+    "engineered_csv": "../Data/Engineered/BOM_Engineered.csv",
+    "scored_csv": "../Data/Scored/BOM_Scored.csv"
+  },
+  "allowed_roles": [
+    "analyst",
+    "supervisor",
+    "admin"
+  ],
+  "default_thresholds": {
+    "high_value_tx": 900000,
+    "ctr_threshold": 1000000,
+    "velocity_daily_max": 20,
+    "dormancy_months": 3
+  },
+  "theme_overrides": {
+    "accent_color": "#E31837",
+    "gradient": "linear-gradient(135deg, #E31837 0%, #8B0000 100%)"
+  },
+  "pipeline_settings": {
+    "input_dir": "data/bom/input",
+    "output_dir": "data/bom/output"
+  }
+}

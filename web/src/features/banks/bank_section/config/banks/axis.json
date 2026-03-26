@@ -1,0 +1,30 @@
+{
+  "bank_id": "axis",
+  "display_name": "Axis Bank",
+  "logo": "/assets/logos/axis.jpg",
+  "db_path": "data/axis/axis_mule.db",
+  "data_sources": {
+    "raw_csv": "../Data/Raw/AXIS.csv",
+    "engineered_csv": "../Data/Engineered/AXIS_Engineered.csv",
+    "scored_csv": "../Data/Scored/AXIS_Scored.csv"
+  },
+  "allowed_roles": [
+    "analyst",
+    "supervisor",
+    "admin"
+  ],
+  "default_thresholds": {
+    "high_value_tx": 900000,
+    "ctr_threshold": 1000000,
+    "velocity_daily_max": 20,
+    "dormancy_months": 3
+  },
+  "theme_overrides": {
+    "accent_color": "#97144D",
+    "gradient": "linear-gradient(135deg, #97144D 0%, #4B0A27 100%)"
+  },
+  "pipeline_settings": {
+    "input_dir": "data/axis/input",
+    "output_dir": "data/axis/output"
+  }
+}

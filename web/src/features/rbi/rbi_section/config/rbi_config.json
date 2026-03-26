@@ -1,0 +1,21 @@
+{
+  "rbi_id": "RBI_CENTRAL_OVERSIGHT",
+  "portal_name": "Detectra RBI Intelligence Portal",
+  "theme": {
+    "primary": "#d4af37",
+    "background": "#0a192f",
+    "card": "rgba(255, 255, 255, 0.05)"
+  },
+  "banks": [
+    { "id": "axis", "name": "Axis Bank", "db_path": "bank_section/data/axis/axis_mule.db" },
+    { "id": "bom", "name": "Bank of Maharashtra", "db_path": "bank_section/data/bom/bom_mule.db" },
+    { "id": "hdfc", "name": "HDFC Bank", "db_path": "bank_section/data/hdfc/hdfc_mule.db" },
+    { "id": "pnb", "name": "Punjab National Bank", "db_path": "bank_section/data/pnb/pnb_mule.db" },
+    { "id": "sbi", "name": "State Bank of India", "db_path": "bank_section/data/sbi/sbi_mule.db" }
+  ],
+  "global_thresholds": {
+    "high_risk": 0.8,
+    "mule_hopping_depth": 3,
+    "str_auto_flag": 0.95
+  }
+}

@@ -64,6 +64,8 @@ backend/mulenv/
 *.env
 .env.*
 !.env.example
+backend/.env
+SAR/.env
 
 
 # ── Jupyter ───────────────────────────────────────────────────
@@ -80,14 +82,21 @@ web/build/
 
 
 # ── Large Data & Model Files ──────────────────────────────────
+# Entire Data folder (raw, engineered, scored, plots, graph features)
+Data/
+
 # Raw / synthetic datasets
 synthetic_mule_transactions.csv
+accounts.csv
+mule_chains.csv
+sar_reports.csv
 
 # Pipeline intermediate & output CSVs
 markov_steady_states.csv
 bfs_transaction_paths.csv
 bfs_chain_summary.csv
 bfs_evaluation.txt
+bfs_chain_summary.csv
 
 # BGLR2 intermediate data
 BGLR2/data/
@@ -98,14 +107,27 @@ BGLR2/output/
 *.pth
 *.ckpt
 
+# Pickle / scaler files
+*.pkl
+
 # FAISS indexes
 *.faiss
 *.index
+
+# SQLite databases
+*.db
+*.sqlite
+*.sqlite3
 
 # Zip / archives
 *.zip
 *.tar.gz
 *.gz
+
+# Bank section data folders (SQLite DBs)
+bank_section/data/
+web/src/features/banks/bank_section/data/
+web/src/features/rbi/rbi_section/data/
 
 
 # ── Results (keep structure, ignore generated outputs) ────────
@@ -122,7 +144,9 @@ SAR/confirmed_mule_chains.csv
 # ── IDE / Editor ──────────────────────────────────────────────
 .vscode/
 .idea/
-.kiro/
+# Keep specs, ignore kiro internals
+.kiro/settings/
+.kiro/hooks/
 *.swp
 *.swo
 *~

@@ -1,0 +1,30 @@
+{
+  "bank_id": "sbi",
+  "display_name": "State Bank of India",
+  "logo": "/assets/logos/sbi.jpg",
+  "db_path": "data/sbi/sbi_mule.db",
+  "data_sources": {
+    "raw_csv": "../Data/Raw/SBI.csv",
+    "engineered_csv": "../Data/Engineered/SBI_Engineered.csv",
+    "scored_csv": "../Data/Scored/SBI_Scored.csv"
+  },
+  "allowed_roles": [
+    "analyst",
+    "supervisor",
+    "admin"
+  ],
+  "default_thresholds": {
+    "high_value_tx": 900000,
+    "ctr_threshold": 1000000,
+    "velocity_daily_max": 20,
+    "dormancy_months": 3
+  },
+  "theme_overrides": {
+    "accent_color": "#1A4D8F",
+    "gradient": "linear-gradient(135deg, #1A4D8F 0%, #0A2647 100%)"
+  },
+  "pipeline_settings": {
+    "input_dir": "data/sbi/input",
+    "output_dir": "data/sbi/output"
+  }
+}
