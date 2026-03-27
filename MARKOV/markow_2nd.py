@@ -774,7 +774,21 @@ VELOCITY_PERCENTILE= 0.85   # top 15% of weekly tx count → S4
 # -------------------------------------------------------
 def load_data(path: str) -> pd.DataFrame:
     df = pd.read_csv(path)
-    df["timestamp"] = pd.to_datetime(df["timestamp"])
+    df["timestamp"] = pd.to_datetime(df["timestamp"], dayfirst=True)
+
+    # Normalise column names: support both 'account_id' and 'sender'/'receiver'
+    if "account_id" not in df.columns:
+        if "sender" in df.columns:
+            df["account_id"] = df["sender"]
+        else:
+            raise KeyError("CSV must have an 'account_id' or 'sender' column")
+
+    if "counterparty_id" not in df.columns and "counterparty" not in df.columns:
+        if "receiver" in df.columns:
+            df["counterparty_id"] = df["receiver"]
+        else:
+            df["counterparty_id"] = "unknown"
+
     df["year"]      = df["timestamp"].dt.isocalendar().year
     df["week"]      = df["timestamp"].dt.isocalendar().week
     df["year_week"] = (
