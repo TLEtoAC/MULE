@@ -29,7 +29,7 @@ interface SARResult {
 }
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
-const API = import.meta.env.VITE_API_URL ?? 'http://localhost:5001';
+const API = 'http://localhost:5001';
 
 function classifyType(sarText: string): 'Layering' | 'Smurfing' | 'LowRisk' {
   const t = sarText.toLowerCase();
