@@ -18,8 +18,8 @@ fi
 
 echo ""
 echo "=== STEP 1: Running Markov Steady-State Computation ==="
-echo "Executing MARKOV/markow_2nd.py..."
-python3 MARKOV/markow_2nd.py
+echo "Executing MARKOV/markov_2nd.py..."
+python3 MARKOV/markov_2nd.py
 
 echo ""
 echo "=== STEP 2: Running BFS Chain Tracer ==="

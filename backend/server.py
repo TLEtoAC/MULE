@@ -118,7 +118,7 @@ def run_pipeline_thread(job_id, filename):
                 current_stage = 'markov'
                 jobs[job_id]['currentStage'] = 'markov'
                 jobs[job_id]['stages']['markov']['status'] = 'running'
-                jobs[job_id]['stages']['markov']['message'] = 'Running markow_2nd.py'
+                jobs[job_id]['stages']['markov']['message'] = 'Running markov_2nd.py'
                 
             elif "STEP 2: Running BFS Chain Tracer" in line:
                 current_stage = 'bfs'

@@ -719,7 +719,7 @@
 
 
 """
-markow_2nd.py — Per-Account Markov Steady-State Vector Computation
+markov_2nd.py — Per-Account Markov Steady-State Vector Computation
 
 ROOT CAUSE FIX:
     Per-account mean±2std for state assignment was causing both normal

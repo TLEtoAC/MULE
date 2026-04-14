@@ -138,7 +138,7 @@ python run_pipeline_all.py
 
 ```bash
 # Stage 1 – Markov steady-state computation
-python MARKOV/markow_2nd.py
+python MARKOV/markov_2nd.py
 
 # Stage 2 – BFS multi-hop chain tracer
 python BFS/bfs2.py

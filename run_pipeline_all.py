@@ -38,7 +38,7 @@ def main():
         sys.exit(1)
 
     print("\n=== STEP 1: Running Markov Steady-State Computation ===")
-    run_script(os.path.join("MARKOV", "markow_2nd.py"))
+    run_script(os.path.join("MARKOV", "markov_2nd.py"))
 
     print("\n=== STEP 2: Running BFS Chain Tracer ===")
     run_script(os.path.join("BFS", "bfs2.py"))
