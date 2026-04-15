@@ -29,7 +29,7 @@ interface SARResult {
 }
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
-const API = 'http://localhost:5001';
+const API = 'https://sagar882006-mules.hf.space';
 
 function classifyType(sarText: string): 'Layering' | 'Smurfing' | 'LowRisk' {
   const t = sarText.toLowerCase();

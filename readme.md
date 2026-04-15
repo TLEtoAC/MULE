@@ -174,7 +174,7 @@ python BGLR2/run_pipeline.py \
 cd backend
 source mulenv/bin/activate      # or: venv/bin/activate from root
 python server.py
-# → Running on http://localhost:5001
+# → Running on https://sagar882006-mules.hf.space
 ```
 
 ### Terminal 2 – Frontend
