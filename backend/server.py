@@ -720,7 +720,7 @@ if __name__ == '__main__':
     print("  MULE Transaction Analysis - Real Backend API")
     print("=" * 60)
     print()
-    
+    #1
     # Load data on startup
     if not load_all_data():
         print("\n✗ Failed to load pipeline data. Exiting.")
