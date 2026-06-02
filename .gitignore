@@ -79,9 +79,27 @@ web/build/
 *.tsbuildinfo
 
 
+# ── Flutter / Dart / Mobile ───────────────────────────────────
+mobile/
+
+# ── Large binary build artifacts ──────────────────────────────
+*.dill
+*.snapshot
+*.dart.js
+
+
+# ── Large binary assets ────────────────────────────────────────
+*.mp4
+*.mov
+*.avi
+*.mkv
+
+
 # ── Large Data & Model Files ──────────────────────────────────
 # Raw / synthetic datasets
 synthetic_mule_transactions.csv
+synthetic_mule_transactions2.csv
+synthetic_mule_transactions_d2.csv
 
 # Pipeline intermediate & output CSVs
 markov_steady_states.csv
@@ -112,8 +130,12 @@ BGLR2/output/
 results/*.csv
 results/*.txt
 results/*.json
+results/*.pt
+results/*.pkl
 BGLR2/results/*.csv
 BGLR2/results/*.json
+BGLR2/results/*.pt
+BGLR2/results/*.pkl
 
 # SAR stale copy (fetched live from BGLR2/results now)
 SAR/confirmed_mule_chains.csv
@@ -135,4 +157,4 @@ SAR/confirmed_mule_chains.csv
 .cache
 .scrapy
 /site
-tempCodeRunnerFile.py
+**/tempCodeRunnerFile.py

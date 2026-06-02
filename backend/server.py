@@ -172,7 +172,7 @@ def run_pipeline_thread(job_id, filename):
         jobs[job_id]['error'] = f"Python execution error: {str(e)}"
 
 
-@app.route('/api/health', methods=['GET'])
+@app.route('/health', methods=['GET'])
 def health_check():
     """Health check endpoint"""
     return jsonify({
@@ -188,7 +188,7 @@ def health_check():
     })
 
 
-@app.route('/api/upload', methods=['POST'])
+@app.route('/upload', methods=['POST'])
 def upload_csv():
     """Receive CSV upload and start processing"""
     try:
@@ -220,7 +220,7 @@ def upload_csv():
         return jsonify({'error': str(e)}), 500
 
 
-@app.route('/api/status/<job_id>', methods=['GET'])
+@app.route('/status/<job_id>', methods=['GET'])
 def get_status(job_id):
     """Get the current running status of a pipeline job"""
     if job_id not in jobs:
@@ -239,7 +239,7 @@ def get_status(job_id):
     })
 
 
-@app.route('/api/process', methods=['POST'])
+@app.route('/process', methods=['POST'])
 def process_csv():
     """
     Process CSV endpoint - returns REAL pipeline results
@@ -375,7 +375,7 @@ def process_csv():
         return jsonify({'error': str(e)}), 500
 
 
-@app.route('/api/chain/<int:chain_id>', methods=['GET'])
+@app.route('/chain/<int:chain_id>', methods=['GET'])
 def get_chain_details(chain_id):
     """Get detailed information for a specific chain"""
     try:
@@ -478,7 +478,7 @@ def get_chain_details(chain_id):
         return jsonify({'error': str(e)}), 500
 
 
-@app.route('/api/account/<account_id>', methods=['GET'])
+@app.route('/account/<account_id>', methods=['GET'])
 def get_account_details(account_id):
     """Get Markov steady state details for a specific account"""
     try:
@@ -522,7 +522,7 @@ def get_account_details(account_id):
         return jsonify({'error': str(e)}), 500
 
 
-@app.route('/api/statistics', methods=['GET'])
+@app.route('/statistics', methods=['GET'])
 def get_statistics():
     """Get overall pipeline statistics"""
     try:
@@ -669,7 +669,7 @@ def run_sar_thread(job_id, account_id):
 
 
 
-@app.route('/api/sar/generate', methods=['POST'])
+@app.route('/sar/generate', methods=['POST'])
 def sar_generate():
     """Start a SAR generation job for 'accountId'."""
     try:
@@ -690,7 +690,7 @@ def sar_generate():
         return jsonify({'error': str(e)}), 500
 
 
-@app.route('/api/sar/status/<job_id>', methods=['GET'])
+@app.route('/sar/status/<job_id>', methods=['GET'])
 def sar_status(job_id):
     """Poll the status of a SAR generation job."""
     if job_id not in sar_jobs:
@@ -728,11 +728,11 @@ if __name__ == '__main__':
     
     print("Starting Flask server on http://localhost:5001")
     print("API Endpoints:")
-    print("  GET  /api/health          - Health check")
-    print("  POST /api/process         - Get pipeline results")
-    print("  GET  /api/chain/<id>      - Get chain details")
-    print("  GET  /api/account/<id>    - Get account Markov data")
-    print("  GET  /api/statistics      - Get pipeline statistics")
+    print("  GET  /health          - Health check")
+    print("  POST /process         - Get pipeline results")
+    print("  GET  /chain/<id>      - Get chain details")
+    print("  GET  /account/<id>    - Get account Markov data")
+    print("  GET  /statistics      - Get pipeline statistics")
     print()
     
     app.run(host='0.0.0.0', port=5001, debug=True)
