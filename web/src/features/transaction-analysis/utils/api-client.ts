@@ -10,7 +10,7 @@ import type {
     PipelineOutputsResponse
 } from '../types';
 
-const API_BASE_URL = 'https://sagar882006-mules.hf.space';
+const API_BASE_URL = 'http://localhost:5001';
 
 /**
  * Upload CSV file and get pipeline results

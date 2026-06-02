@@ -1,0 +1,36 @@
+==============================================================
+  MULE DETECTION DATASET v2 — SUMMARY
+==============================================================
+  Total transactions      : 53,952
+  Total accounts          : 993
+  Mule accounts           : 543
+  Genuine accounts        : 450
+  Mule ratio              : 54.7%
+  Unique EXT IDs used     : 8,118
+  Shared EXT IDs (should be 0 for isolated accounts): 0
+
+  Per-case breakdown:
+  Case  Name                                   Accs  Label
+  ----------------------------------------------------------
+     1  steady_normal                           150  genuine
+     2  high_earner_genuine                      50  genuine
+     3  seasonal_genuine                         50  genuine
+     4  high_freq_genuine                        50  genuine
+     5  dormant_active_genuine                   50  genuine
+     6  classic_layering                         60  MULE
+     7  chain_relay                              40  MULE
+     8  smurfing                                 40  MULE
+     9  funnel_mule                              40  MULE
+    10  dormancy_burst_mule                      40  MULE
+    11  bipartite_mule                           30  MULE
+    12  round_trip_mule                          30  MULE
+    13  velocity_spike_mule                      40  MULE
+    14  business_hard_neg                        40  genuine
+    15  freelancer_hard_neg                      30  genuine
+    16  new_account_hard_neg                     30  genuine
+    17  chain_network                            33  MULE
+    18  fan_network                              55  MULE
+    19  ring_network                             24  MULE
+    20  funnel_network                           38  MULE
+    21  hybrid_network                           73  MULE
+==============================================================

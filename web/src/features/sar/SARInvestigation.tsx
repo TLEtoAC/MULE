@@ -29,7 +29,7 @@ interface SARResult {
 }
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
-const API = 'https://sagar882006-mules.hf.space';
+const API = 'http://localhost:5001';
 
 function classifyType(sarText: string): 'Layering' | 'Smurfing' | 'LowRisk' {
   const t = sarText.toLowerCase();
@@ -240,7 +240,7 @@ export default function SARInvestigation() {
     stopPolling();
     pollingRef.current = setInterval(async () => {
       try {
-        const res = await fetch(`${API}/api/sar/status/${jid}`);
+        const res = await fetch(`${API}/sar/status/${jid}`);
         const data = await res.json();
         if (data.status === 'complete') {
           stopPolling();
@@ -263,7 +263,7 @@ export default function SARInvestigation() {
     setResult(null);
     setErrorMsg('');
     try {
-      const res = await fetch(`${API}/api/sar/generate`, {
+      const res = await fetch(`${API}/sar/generate`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ accountId: accountId.trim() }),

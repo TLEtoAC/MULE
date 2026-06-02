@@ -751,7 +751,7 @@ warnings.filterwarnings("ignore")
 # -------------------------------------------------------
 # CONFIGURATION
 # -------------------------------------------------------
-INPUT_CSV   = "synthetic_mule_transactions.csv"
+INPUT_CSV   = "synthetic_mule_transactions_d2.csv"
 OUTPUT_CSV  = "markov_steady_states.csv"
 STATES      = ["S1", "S2", "S3", "S4", "S5"]
 NUM_STATES  = len(STATES)
@@ -774,7 +774,7 @@ VELOCITY_PERCENTILE= 0.85   # top 15% of weekly tx count → S4
 # -------------------------------------------------------
 def load_data(path: str) -> pd.DataFrame:
     df = pd.read_csv(path)
-    df["timestamp"] = pd.to_datetime(df["timestamp"], dayfirst=True)
+    df["timestamp"] = pd.to_datetime(df["timestamp"], format="%Y-%m-%d %H:%M:%S")
 
     # Normalise column names: support both 'account_id' and 'sender'/'receiver'
     if "account_id" not in df.columns:
@@ -1086,8 +1086,8 @@ def main():
     # -------------------------------------------------------
     # SEPARATION CHECK
     # -------------------------------------------------------
-    mule_scores   = results_df[results_df["label"] == "mule"]["anomaly_score"]
-    normal_scores = results_df[results_df["label"] == "normal"]["anomaly_score"]
+    mule_scores   = results_df[results_df["label"] == 1]["anomaly_score"]
+    normal_scores = results_df[results_df["label"] == 0]["anomaly_score"]
 
     print(f"\n{'=' * 60}")
     print(f"  Anomaly Score Separation")
@@ -1100,14 +1100,14 @@ def main():
     print(f"  Separation     : {sep:.4f}  {'✓ Good' if sep > 0.15 else '⚠ Low — check state distribution'}")
 
     print(f"\n  Dominant state breakdown:")
-    for label in ["normal", "mule"]:
-        dist = results_df[results_df["label"] == label]["dominant_state"].value_counts()
-        print(f"    {label.upper():<8}: {dict(dist)}")
+    for lbl, name in [(0, "NORMAL"), (1, "MULE")]:
+        dist = results_df[results_df["label"] == lbl]["dominant_state"].value_counts()
+        print(f"    {name:<8}: {dict(dist)}")
 
     # -------------------------------------------------------
     # CLASSIFICATION & EVALUATION
     # -------------------------------------------------------
-    results_df["actual_mule"] = results_df["label"].map({"mule": 1, "normal": 0})
+    results_df["actual_mule"] = results_df["label"].astype(int)
 
     THRESHOLD = results_df["anomaly_score"].quantile(MULE_PERCENTILE)
     results_df["predicted_mule"] = (results_df["anomaly_score"] >= THRESHOLD).astype(int)
