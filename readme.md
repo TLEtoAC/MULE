@@ -148,8 +148,8 @@ python run_pipeline_all.py
 ### Option C – Individual stages
 
 ```bash
-# Stage 1
-python MARKOV/markow_2nd.py
+# Stage 1 – Markov steady-state computation
+python MARKOV/markov_2nd.py
 
 # Stage 2
 python BFS/bfs2.py
@@ -185,7 +185,7 @@ python BGLR2/run_pipeline.py \
 cd backend
 source mulenv/bin/activate
 python server.py
-# → http://localhost:5001
+# → Local: http://localhost:5001 or Hosted: https://sagar882006-mules.hf.space
 ```
 
 ### Terminal 2 – Frontend

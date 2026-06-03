@@ -1,39 +1,38 @@
-
-=================================================================
-  BFS CHAIN TRACER — EVALUATION REPORT
+ï»¿=================================================================
+  BFS CHAIN TRACER - EVALUATION REPORT
 =================================================================
   Transactions file  : synthetic_mule_transactions.csv
   Markov file        : markov_steady_states.csv
   Seed percentile    : 60th
-  Seed threshold     : 0.855769
+  Seed threshold     : 0.112750
   Max BFS depth      : 20
   Min txn amount     : 0.0
   Time window (days) : unlimited
   Mule ratio cutoff  : 0.0
-  Total accounts     : 1000
-  Ground-truth mules : 0
-  Candidate chains   : 3
-  Chain sizes        : min=8  max=940  avg=319.7
+  Total accounts     : 5000
+  Ground-truth mules : 1000
+  Candidate chains   : 1599
+  Chain sizes        : min=2  max=5100  avg=24.9
   Max hop depth      : min=1  max=1  avg=1.0
 
   [Markov seed nodes only]
-    Flagged   : 420  (external nodes dropped: 0)
-    TP=0  FP=420  FN=0  TN=580
-    Accuracy  : 0.5800
-    Precision : 0.0000
-    Recall    : 0.0000
-    F1 Score  : 0.0000
+    Flagged   : 2004  (external nodes dropped: 0)
+    TP=1000  FP=1004  FN=0  TN=2996
+    Accuracy  : 0.7992
+    Precision : 0.4990
+    Recall    : 1.0000
+    F1 Score  : 0.6658
 
   [All accounts in BFS chains]
-    Flagged   : 945  (external nodes dropped: 0)
-    TP=0  FP=945  FN=0  TN=55
-    Accuracy  : 0.0550
-    Precision : 0.0000
-    Recall    : 0.0000
-    F1 Score  : 0.0000
+    Flagged   : 2004  (external nodes dropped: 0)
+    TP=1000  FP=1004  FN=0  TN=2996
+    Accuracy  : 0.7992
+    Precision : 0.4990
+    Recall    : 1.0000
+    F1 Score  : 0.6658
 
   Confusion Matrix (BFS chains vs ground truth):
                    Pred: Normal   Pred: Mule
-  Actual: Normal          55            945    
-  Actual: Mule            0              0     
+  Actual: Normal         2996           1004   
+  Actual: Mule            0             1000   
 =================================================================

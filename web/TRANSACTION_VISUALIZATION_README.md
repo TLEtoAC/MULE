@@ -139,7 +139,7 @@ Documentation/
 
 ### Backend Pipeline
 - `readme.md` - Backend pipeline documentation
-- `MARKOV/markow_2nd.py` - Anomaly detection
+- `MARKOV/markov_2nd.py` - Anomaly detection
 - `BFS/bfs2.py` - Chain tracing
 - `BGLR2/run_pipeline.py` - GNN classification
 
