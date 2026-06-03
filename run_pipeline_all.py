@@ -33,8 +33,8 @@ def main():
     script_dir = os.path.dirname(os.path.abspath(__file__))
     os.chdir(script_dir)
 
-    if not os.path.exists("synthetic_mule_transactions.csv"):
-        print("Error: synthetic_mule_transactions.csv not found in the root directory.")
+    if not os.path.exists("synthetic_mule_transactions2.csv"):
+        print("Error: synthetic_mule_transactions2.csv not found in the root directory.")
         sys.exit(1)
 
     print("\n=== STEP 1: Running Markov Steady-State Computation ===")
@@ -52,6 +52,9 @@ def main():
         "--method", "hdbscan"
     ]
     run_script(os.path.join("BGLR2", "run_pipeline.py"), bglr_args)
+
+    print("\n=== STEP 4: Running Spiral Tracking Verdict System ===")
+    run_script(os.path.join("Spiral_Tracking", "run.py"))
 
     print("=" * 50)
     print("    PIPELINE COMPLETED SUCCESSFULLY")

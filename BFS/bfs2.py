@@ -602,7 +602,7 @@ from collections import deque
 # -------------------------------------------------------
 # CONFIGURATION
 # -------------------------------------------------------
-TRANSACTIONS_CSV   = "synthetic_mule_transactions.csv"
+TRANSACTIONS_CSV   = "synthetic_mule_transactions2.csv"
 MARKOV_OUTPUT_CSV  = "markov_steady_states.csv"
 PATHS_OUTPUT_CSV   = "bfs_transaction_paths.csv"
 SUMMARY_OUTPUT_CSV = "bfs_chain_summary.csv"

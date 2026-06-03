@@ -240,7 +240,7 @@ export default function SARInvestigation() {
     stopPolling();
     pollingRef.current = setInterval(async () => {
       try {
-        const res = await fetch(`${API}/sar/status/${jid}`);
+        const res = await fetch(`${API}/api/sar/status/${jid}`);
         const data = await res.json();
         if (data.status === 'complete') {
           stopPolling();
@@ -263,7 +263,7 @@ export default function SARInvestigation() {
     setResult(null);
     setErrorMsg('');
     try {
-      const res = await fetch(`${API}/sar/generate`, {
+      const res = await fetch(`${API}/api/sar/generate`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ accountId: accountId.trim() }),

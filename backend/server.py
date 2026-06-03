@@ -26,6 +26,11 @@ app = Flask(__name__)
 app.config['MAX_CONTENT_LENGTH'] = 50 * 1024 * 1024
 CORS(app)
 
+# Register mock endpoints for frontend portals
+import mock_endpoints
+mock_endpoints.register_mock_endpoints(app)
+
+
 # File paths - relative to project root
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -769,6 +774,659 @@ def sar_status(job_id):
         'output': job.get('output'),
         'error': job.get('error')
     })
+
+# ── Spiral Tracking Endpoints ─────────────────────────────
+spiral_cache = {}
+
+
+@app.route('/api/spiral/run', methods=['POST'])
+def run_spiral():
+    """Run the spiral tracking analysis and cache results."""
+    try:
+        import importlib
+        # Add Spiral_Tracking to path
+        spiral_dir = os.path.join(BASE_DIR, 'Spiral_Tracking')
+        if spiral_dir not in sys.path:
+            sys.path.insert(0, spiral_dir)
+
+        # Import spiral modules
+        from markov_checker import is_mule, get_seed_mules
+        from graph_builder import load_transactions, build_directed_graph
+        from spiral_tracker import bfs_spirals, compute_verdict
+
+        # Run spiral analysis
+        seed_mules = get_seed_mules()
+        df = load_transactions()
+        G = build_directed_graph(df)
+
+        visited_global = set()
+        results = []
+        network_idx = 0
+        skipped = 0
+
+        for seed in sorted(seed_mules):
+            if seed in visited_global:
+                skipped += 1
+                continue
+
+            spirals, visited_local = bfs_spirals(G, seed, visited_global)
+            visited_global.update(visited_local)
+            verdict, reason, spiral_details = compute_verdict(spirals)
+            network_idx += 1
+
+            # Serialize spiral details
+            serialized_spirals = []
+            for depth, has_mule, node_checks in spiral_details:
+                serialized_spirals.append({
+                    'depth': depth,
+                    'has_mule': has_mule,
+                    'nodes': [{'account_id': acc, 'is_mule': m} for acc, m in node_checks]
+                })
+
+            results.append({
+                'network_idx': network_idx,
+                'seed': seed,
+                'verdict': verdict,
+                'reason': reason,
+                'total_nodes': sum(len(nc) for _, _, nc in spiral_details),
+                'spirals': serialized_spirals,
+            })
+
+        mule_networks = sum(1 for r in results if r['verdict'] == 'MULE')
+        clean_networks = sum(1 for r in results if r['verdict'] == 'NON-MULE')
+
+        response_data = {
+            'networks': results,
+            'summary': {
+                'total_networks': len(results),
+                'mule_networks': mule_networks,
+                'clean_networks': clean_networks,
+                'seeds_skipped': skipped,
+                'total_nodes_covered': len(visited_global),
+            }
+        }
+
+        # Cache the results
+        spiral_cache['latest'] = response_data
+        return jsonify(response_data)
+
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        return jsonify({'error': str(e)}), 500
+
+
+@app.route('/api/spiral/results', methods=['GET'])
+def get_spiral_results():
+    """Get cached spiral tracking results."""
+    if 'latest' in spiral_cache:
+        return jsonify(spiral_cache['latest'])
+    return jsonify({'error': 'No spiral results available. Run /api/spiral/run first.'}), 404
+
+
+@app.route('/api/spiral/network/<int:idx>', methods=['GET'])
+def get_spiral_network(idx):
+    """Get detail for a specific spiral network."""
+    if 'latest' not in spiral_cache:
+        return jsonify({'error': 'No spiral results available'}), 404
+
+    networks = spiral_cache['latest'].get('networks', [])
+    for n in networks:
+        if n['network_idx'] == idx:
+            return jsonify(n)
+
+    return jsonify({'error': f'Network #{idx} not found'}), 404
+
+
+@app.route('/api/spiral/check-account/<account_id>', methods=['GET'])
+def check_account_spiral(account_id):
+    """
+    Compute Spiral Tracking dynamically for a specific account.
+    """
+    try:
+        import importlib
+        # Add Spiral_Tracking to path
+        spiral_dir = os.path.join(BASE_DIR, 'Spiral_Tracking')
+        if spiral_dir not in sys.path:
+            sys.path.insert(0, spiral_dir)
+
+        # Import spiral modules
+        from markov_checker import is_mule, get_anomaly_score, get_threshold
+        from graph_builder import load_transactions, build_directed_graph
+        from spiral_tracker import bfs_spirals, compute_verdict
+
+        # Load G
+        df = load_transactions()
+        G = build_directed_graph(df)
+
+        # Let's check if the account_id is in G
+        if account_id not in G:
+            anomaly_score = get_anomaly_score(account_id)
+            threshold = get_threshold()
+            final_verdict = 'UNSAFE' if anomaly_score >= threshold else 'SAFE'
+            
+            if anomaly_score >= threshold:
+                val = 75.0 + ((anomaly_score - threshold) / max(1e-5, (1.0 - threshold))) * 24.9
+            else:
+                val = 99.9 - (anomaly_score / max(1e-5, threshold)) * 24.9
+            accuracy_percent = round(val, 2)
+            
+            # Get timeline
+            timeline_res = account_timeline(account_id)
+            timeline_data = []
+            if isinstance(timeline_res, tuple):
+                timeline_data = timeline_res[0].get_json().get('timeline', [])
+            else:
+                timeline_data = timeline_res.get_json().get('timeline', [])
+
+            return jsonify({
+                'account_id': account_id,
+                'in_graph': False,
+                'verdict': final_verdict,
+                'reason': f"No direct transaction connections in graph. Markov Anomaly Score: {anomaly_score:.4f}",
+                'anomaly_score': anomaly_score,
+                'threshold': threshold,
+                'accuracy': accuracy_percent,
+                'spirals': [],
+                'timeline': timeline_data
+            })
+
+        # Run BFS starting from this account_id as the seed
+        spirals, visited_local = bfs_spirals(G, account_id, set())
+
+        # Compute verdict
+        verdict, reason, spiral_details = compute_verdict(spirals)
+
+        # Check if flagged by Markov
+        is_seed_mule = is_mule(account_id)
+        anomaly_score = get_anomaly_score(account_id)
+        threshold = get_threshold()
+
+        final_verdict = 'UNSAFE' if (verdict == 'MULE' or is_seed_mule or anomaly_score >= threshold) else 'SAFE'
+        
+        # Serialize spirals
+        serialized_spirals = []
+        for depth, has_mule_in_layer, node_checks in spiral_details:
+            serialized_spirals.append({
+                'depth': depth,
+                'has_mule': has_mule_in_layer,
+                'nodes': [{'account_id': acc, 'is_mule': m} for acc, m in node_checks]
+            })
+
+        # Calculate accuracy/confidence score
+        if final_verdict == 'UNSAFE':
+            val = 75.0 + ((anomaly_score - threshold) / max(1e-5, (1.0 - threshold))) * 24.9
+        else:
+            val = 99.9 - (anomaly_score / max(1e-5, threshold)) * 24.9
+        accuracy_percent = round(val, 2)
+
+        # Get timeline
+        timeline_res = account_timeline(account_id)
+        timeline_data = []
+        if isinstance(timeline_res, tuple):
+            timeline_data = timeline_res[0].get_json().get('timeline', [])
+        else:
+            timeline_data = timeline_res.get_json().get('timeline', [])
+
+        return jsonify({
+            'account_id': account_id,
+            'in_graph': True,
+            'verdict': final_verdict,
+            'reason': reason,
+            'anomaly_score': anomaly_score,
+            'threshold': threshold,
+            'accuracy': accuracy_percent,
+            'spirals': serialized_spirals,
+            'timeline': timeline_data
+        })
+
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        return jsonify({'error': str(e)}), 500
+
+
+
+# ══════════════════════════════════════════════════════════════
+# ── RBAC: Role-Based Access Control ──────────────────────────
+# ══════════════════════════════════════════════════════════════
+USERS_DB = {
+    'regulator': {'password': 'rbi2024', 'role': 'regulator', 'name': 'RBI Administrator', 'bank': None},
+    'hdfc_officer': {'password': 'hdfc2024', 'role': 'bank_officer', 'bank': 'HDFC', 'name': 'HDFC Compliance Officer'},
+    'sbi_officer': {'password': 'sbi2024', 'role': 'bank_officer', 'bank': 'SBI', 'name': 'SBI Compliance Officer'},
+    'axis_officer': {'password': 'axis2024', 'role': 'bank_officer', 'bank': 'AXIS', 'name': 'AXIS Compliance Officer'},
+    'pnb_officer': {'password': 'pnb2024', 'role': 'bank_officer', 'bank': 'PNB', 'name': 'PNB Compliance Officer'},
+    'bom_officer': {'password': 'bom2024', 'role': 'bank_officer', 'bank': 'BOM', 'name': 'BOM Compliance Officer'},
+    'investigator': {'password': 'inv2024', 'role': 'investigator', 'name': 'Senior Investigator', 'bank': None},
+    'user': {'password': 'user2024', 'role': 'user', 'name': 'Bank Customer', 'bank': None},
+}
+
+ROLE_PERMISSIONS = {
+    'regulator': ['all'],
+    'bank_officer': ['banks', 'network', 'sar', 'user', 'alerts'],
+    'investigator': ['enforcement', 'network', 'sar', 'spiral', 'alerts', 'audit'],
+    'user': ['user'],
+}
+
+sessions = {}
+
+
+@app.route('/api/auth/login', methods=['POST'])
+def auth_login():
+    data = request.json or {}
+    username = data.get('username', '')
+    password = data.get('password', '')
+
+    u = USERS_DB.get(username)
+    if not u or u['password'] != password:
+        return jsonify({'error': 'Invalid credentials'}), 401
+
+    token = str(uuid.uuid4())
+    sessions[token] = {
+        'username': username,
+        'role': u['role'],
+        'name': u['name'],
+        'bank': u.get('bank'),
+        'login_time': datetime.now().isoformat(),
+    }
+    log_action('login', username, {'role': u['role']})
+    return jsonify({
+        'token': token,
+        'username': username,
+        'role': u['role'],
+        'name': u['name'],
+        'bank': u.get('bank'),
+        'permissions': ROLE_PERMISSIONS.get(u['role'], []),
+    })
+
+
+@app.route('/api/auth/profile', methods=['GET'])
+def auth_profile():
+    token = request.headers.get('Authorization', '').replace('Bearer ', '')
+    session = sessions.get(token)
+    if not session:
+        return jsonify({'error': 'Not authenticated'}), 401
+    return jsonify({
+        **session,
+        'permissions': ROLE_PERMISSIONS.get(session['role'], []),
+    })
+
+
+@app.route('/api/auth/logout', methods=['POST'])
+def auth_logout():
+    token = request.headers.get('Authorization', '').replace('Bearer ', '')
+    if token in sessions:
+        log_action('logout', sessions[token]['username'])
+        del sessions[token]
+    return jsonify({'message': 'Logged out'})
+
+
+@app.route('/api/auth/users', methods=['GET'])
+def auth_list_users():
+    """List available demo users (no passwords exposed)."""
+    return jsonify({
+        'users': [
+            {'username': k, 'role': v['role'], 'name': v['name'], 'bank': v.get('bank')}
+            for k, v in USERS_DB.items()
+        ]
+    })
+
+
+# ══════════════════════════════════════════════════════════════
+# ── Audit Trail & Activity Logging ───────────────────────────
+# ══════════════════════════════════════════════════════════════
+audit_log = []
+
+
+def log_action(action, user='system', details=None):
+    """Record an action to the audit trail."""
+    entry = {
+        'id': str(uuid.uuid4())[:8],
+        'timestamp': datetime.now().isoformat(),
+        'action': action,
+        'user': user,
+        'details': details or {},
+    }
+    audit_log.insert(0, entry)  # newest first
+    # Keep max 500 entries in memory
+    if len(audit_log) > 500:
+        audit_log.pop()
+
+
+@app.route('/api/audit/logs', methods=['GET'])
+def get_audit_logs():
+    limit = int(request.args.get('limit', 100))
+    action_filter = request.args.get('action', '')
+    user_filter = request.args.get('user', '')
+
+    filtered = audit_log
+    if action_filter:
+        filtered = [e for e in filtered if action_filter.lower() in e['action'].lower()]
+    if user_filter:
+        filtered = [e for e in filtered if user_filter.lower() in e['user'].lower()]
+
+    return jsonify({
+        'logs': filtered[:limit],
+        'total': len(filtered),
+    })
+
+
+# ══════════════════════════════════════════════════════════════
+# ── Alert Management System ──────────────────────────────────
+# ══════════════════════════════════════════════════════════════
+alerts_store = []
+
+
+def _seed_alerts():
+    """Generate initial alerts from pipeline data on startup."""
+    if 'markov' not in data_cache:
+        return
+    try:
+        mdf = data_cache['markov']
+        # High anomaly score alerts
+        if 'anomaly_score' in mdf.columns:
+            high_risk = mdf[mdf['anomaly_score'] > mdf['anomaly_score'].quantile(0.95)]
+            for _, row in high_risk.head(20).iterrows():
+                alerts_store.append({
+                    'id': str(uuid.uuid4())[:8],
+                    'type': 'high_anomaly',
+                    'severity': 'critical' if row['anomaly_score'] > mdf['anomaly_score'].quantile(0.99) else 'high',
+                    'title': f"High Anomaly Score: {row['account_id']}",
+                    'description': f"Account {row['account_id']} has anomaly score {row['anomaly_score']:.4f} (top 5%)",
+                    'account_id': str(row['account_id']),
+                    'amount': None,
+                    'status': 'new',
+                    'priority': 1 if row['anomaly_score'] > mdf['anomaly_score'].quantile(0.99) else 2,
+                    'created_at': datetime.now().isoformat(),
+                    'acknowledged_by': None,
+                    'notes': [],
+                })
+        # Velocity alerts from BFS
+        if 'bfs_paths' in data_cache:
+            bfs = data_cache['bfs_paths']
+            if 'amount' in bfs.columns:
+                large_txns = bfs[bfs['amount'] > bfs['amount'].quantile(0.98)]
+                for _, row in large_txns.head(10).iterrows():
+                    alerts_store.append({
+                        'id': str(uuid.uuid4())[:8],
+                        'type': 'large_transaction',
+                        'severity': 'high',
+                        'title': f"Large Transaction Detected",
+                        'description': f"Transaction of ₹{row['amount']:,.0f} detected in BFS chain",
+                        'account_id': str(row.get('sender', row.get('account_id', '—'))),
+                        'amount': float(row['amount']),
+                        'status': 'new',
+                        'priority': 2,
+                        'created_at': datetime.now().isoformat(),
+                        'acknowledged_by': None,
+                        'notes': [],
+                    })
+    except Exception:
+        pass
+
+
+@app.route('/api/alerts/list', methods=['GET'])
+def get_alerts():
+    status_filter = request.args.get('status', '')
+    severity_filter = request.args.get('severity', '')
+    limit = int(request.args.get('limit', 50))
+
+    filtered = alerts_store
+    if status_filter:
+        filtered = [a for a in filtered if a['status'] == status_filter]
+    if severity_filter:
+        filtered = [a for a in filtered if a['severity'] == severity_filter]
+
+    # Sort by priority then created_at
+    filtered = sorted(filtered, key=lambda x: (x.get('priority', 9), x.get('created_at', '')))
+
+    counts = {
+        'new': sum(1 for a in alerts_store if a['status'] == 'new'),
+        'acknowledged': sum(1 for a in alerts_store if a['status'] == 'acknowledged'),
+        'escalated': sum(1 for a in alerts_store if a['status'] == 'escalated'),
+        'dismissed': sum(1 for a in alerts_store if a['status'] == 'dismissed'),
+        'total': len(alerts_store),
+    }
+
+    return jsonify({'alerts': filtered[:limit], 'counts': counts})
+
+
+@app.route('/api/alerts/<alert_id>/acknowledge', methods=['POST'])
+def acknowledge_alert(alert_id):
+    data = request.json or {}
+    for a in alerts_store:
+        if a['id'] == alert_id:
+            a['status'] = 'acknowledged'
+            a['acknowledged_by'] = data.get('user', 'unknown')
+            log_action('alert_acknowledged', data.get('user', 'unknown'), {'alert_id': alert_id})
+            return jsonify(a)
+    return jsonify({'error': 'Alert not found'}), 404
+
+
+@app.route('/api/alerts/<alert_id>/dismiss', methods=['POST'])
+def dismiss_alert(alert_id):
+    data = request.json or {}
+    for a in alerts_store:
+        if a['id'] == alert_id:
+            a['status'] = 'dismissed'
+            if data.get('note'):
+                a['notes'].append({'text': data['note'], 'by': data.get('user', 'unknown'), 'at': datetime.now().isoformat()})
+            log_action('alert_dismissed', data.get('user', 'unknown'), {'alert_id': alert_id})
+            return jsonify(a)
+    return jsonify({'error': 'Alert not found'}), 404
+
+
+@app.route('/api/alerts/<alert_id>/escalate', methods=['POST'])
+def escalate_alert(alert_id):
+    data = request.json or {}
+    for a in alerts_store:
+        if a['id'] == alert_id:
+            a['status'] = 'escalated'
+            a['severity'] = 'critical'
+            a['priority'] = 0
+            if data.get('note'):
+                a['notes'].append({'text': data['note'], 'by': data.get('user', 'unknown'), 'at': datetime.now().isoformat()})
+            log_action('alert_escalated', data.get('user', 'unknown'), {'alert_id': alert_id})
+            return jsonify(a)
+    return jsonify({'error': 'Alert not found'}), 404
+
+
+@app.route('/api/alerts/<alert_id>/note', methods=['POST'])
+def add_alert_note(alert_id):
+    data = request.json or {}
+    for a in alerts_store:
+        if a['id'] == alert_id:
+            a['notes'].append({
+                'text': data.get('note', ''),
+                'by': data.get('user', 'unknown'),
+                'at': datetime.now().isoformat(),
+            })
+            return jsonify(a)
+    return jsonify({'error': 'Alert not found'}), 404
+
+
+# ══════════════════════════════════════════════════════════════
+# ── Account Risk Timeline ────────────────────────────────────
+# ══════════════════════════════════════════════════════════════
+@app.route('/api/account/<account_id>/timeline', methods=['GET'])
+def account_timeline(account_id):
+    """Build a chronological risk timeline for an account."""
+    try:
+        timeline = []
+
+        # 1. Markov state info
+        if 'markov' in data_cache:
+            mdf = data_cache['markov']
+            acct = mdf[mdf['account_id'] == account_id]
+            if not acct.empty:
+                row = acct.iloc[0]
+                timeline.append({
+                    'type': 'markov_classification',
+                    'timestamp': None,
+                    'title': 'Markov Anomaly Score Computed',
+                    'description': f"Anomaly score: {row.get('anomaly_score', 0):.4f}",
+                    'data': {
+                        'anomaly_score': float(row.get('anomaly_score', 0)),
+                        'is_mule': bool(row.get('label', 0) == 'mule' or row.get('label', 0) == 1),
+                        'states': {
+                            'S1_normal': float(row.get('steady_S1', 0)),
+                            'S2_inflow': float(row.get('steady_S2', 0)),
+                            'S3_outflow': float(row.get('steady_S3', 0)),
+                            'S4_velocity': float(row.get('steady_S4', 0)),
+                            'S5_dormant': float(row.get('steady_S5', 0)),
+                        }
+                    },
+                    'severity': 'high' if float(row.get('anomaly_score', 0)) > 0.5 else 'low',
+                })
+
+        # 2. Transaction history from BFS paths
+        if 'bfs_paths' in data_cache:
+            bfs = data_cache['bfs_paths']
+            if 'src' in bfs.columns and 'dst' in bfs.columns:
+                acct_txns = bfs[(bfs['src'] == account_id) | (bfs['dst'] == account_id)]
+                if not acct_txns.empty:
+                    ts_col = 'last_tx_time' if 'last_tx_time' in bfs.columns else ('timestamp' if 'timestamp' in bfs.columns else None)
+                    amt_col = 'total_amount' if 'total_amount' in bfs.columns else ('amount' if 'amount' in bfs.columns else 'avg_amount')
+                    
+                    if ts_col:
+                        acct_txns = acct_txns.copy()
+                        acct_txns['ts'] = pd.to_datetime(acct_txns[ts_col], errors='coerce')
+                        acct_txns = acct_txns.dropna(subset=['ts']).sort_values('ts')
+                        
+                        for _, tx in acct_txns.head(50).iterrows():
+                            is_sender = str(tx['src']) == account_id
+                            amount = float(tx.get(amt_col, 0))
+                            cpty = str(tx['dst'] if is_sender else tx['src'])
+                            timeline.append({
+                                'type': 'transaction',
+                                'timestamp': str(tx['ts']),
+                                'title': f"{'Sent' if is_sender else 'Received'} ₹{amount:,.0f}",
+                                'description': f"{'To' if is_sender else 'From'} {cpty}",
+                                'data': {
+                                    'amount': amount,
+                                    'direction': 'out' if is_sender else 'in',
+                                    'counterparty': cpty,
+                                },
+                                'severity': 'high' if amount > 50000 else 'medium',
+                            })
+            else:
+                acct_txns = bfs[
+                    (bfs.get('sender', bfs.get('account_id', pd.Series())) == account_id) |
+                    (bfs.get('receiver', bfs.get('counterparty_id', pd.Series())) == account_id)
+                ]
+                if 'timestamp' in acct_txns.columns and not acct_txns.empty:
+                    acct_txns = acct_txns.copy()
+                    acct_txns['ts'] = pd.to_datetime(acct_txns['timestamp'], errors='coerce')
+                    acct_txns = acct_txns.dropna(subset=['ts']).sort_values('ts')
+
+                    for _, tx in acct_txns.head(50).iterrows():
+                        is_sender = str(tx.get('sender', tx.get('account_id', ''))) == account_id
+                        amount = float(tx.get('amount', 0))
+                        cpty = str(tx.get('receiver' if is_sender else 'sender', '—'))
+                        timeline.append({
+                            'type': 'transaction',
+                            'timestamp': str(tx['ts']),
+                            'title': f"{'Sent' if is_sender else 'Received'} ₹{amount:,.0f}",
+                            'description': f"{'To' if is_sender else 'From'} {cpty}",
+                            'data': {
+                                'amount': amount,
+                                'direction': 'out' if is_sender else 'in',
+                                'counterparty': cpty,
+                            },
+                            'severity': 'high' if amount > 50000 else 'medium',
+                        })
+
+        # 3. Chain memberships from confirmed mules
+        if 'confirmed_mules' in data_cache:
+            cmdf = data_cache['confirmed_mules']
+            # Check if this account appears in any chain
+            for col in cmdf.columns:
+                if 'account' in col.lower() or 'node' in col.lower():
+                    matches = cmdf[cmdf[col].astype(str) == account_id]
+                    for _, row in matches.iterrows():
+                        chain_id = row.get('chain_id', row.get('cluster_label', '—'))
+                        timeline.append({
+                            'type': 'chain_membership',
+                            'timestamp': None,
+                            'title': f'Flagged in Mule Chain #{chain_id}',
+                            'description': f"Mule score: {row.get('mule_score', 0):.4f}",
+                            'data': {'chain_id': str(chain_id), 'mule_score': float(row.get('mule_score', 0))},
+                            'severity': 'critical',
+                        })
+
+        # Sort: timestamped first, then non-timestamped
+        with_ts = sorted([e for e in timeline if e['timestamp']], key=lambda x: x['timestamp'])
+        without_ts = [e for e in timeline if not e['timestamp']]
+        timeline = without_ts + with_ts
+
+        log_action('account_timeline_viewed', 'system', {'account_id': account_id})
+
+        return jsonify({
+            'account_id': account_id,
+            'total_events': len(timeline),
+            'timeline': timeline,
+        })
+
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+
+# ══════════════════════════════════════════════════════════════
+# ── SAR PDF / Excel Export ───────────────────────────────────
+# ══════════════════════════════════════════════════════════════
+@app.route('/api/sar/export/<job_id>', methods=['GET'])
+def export_sar(job_id):
+    """Export SAR report as downloadable JSON (structured for PDF rendering on frontend)."""
+    job = jobs.get(job_id)
+    if not job:
+        return jsonify({'error': 'Job not found'}), 404
+    if job['status'] != 'complete':
+        return jsonify({'error': 'Job not complete yet'}), 400
+
+    output = job.get('output', {})
+    fmt = request.args.get('format', 'json')
+
+    if fmt == 'csv':
+        # Generate CSV-formatted export
+        import io, csv
+        buf = io.StringIO()
+        writer = csv.writer(buf)
+        writer.writerow(['Account ID', 'Chain ID', 'Mule Score', 'Mule Ratio', 'Total Nodes', 'Flow Amount', 'Time Span Hours', 'Is Mule Cluster', 'Confirmed', 'SAR Text'])
+
+        for chain in output.get('chains', []):
+            meta = chain.get('meta', {})
+            writer.writerow([
+                output.get('account_id', ''),
+                meta.get('chain_id', ''),
+                meta.get('mule_score', ''),
+                meta.get('mule_ratio', ''),
+                meta.get('total_nodes', ''),
+                meta.get('total_flow_amount', ''),
+                meta.get('time_span_hours', ''),
+                meta.get('is_mule_cluster', ''),
+                meta.get('confirmed_mule_chain', ''),
+                chain.get('sar', '').replace('\n', ' | '),
+            ])
+
+        from flask import Response
+        log_action('sar_exported', 'system', {'job_id': job_id, 'format': 'csv'})
+        return Response(
+            buf.getvalue(),
+            mimetype='text/csv',
+            headers={'Content-Disposition': f'attachment; filename=SAR_Report_{output.get("account_id", job_id)}.csv'}
+        )
+
+    # Default: structured JSON for frontend PDF rendering
+    export_data = {
+        'report_title': 'Suspicious Activity Report (SAR)',
+        'generated_at': datetime.now().isoformat(),
+        'account_id': output.get('account_id', ''),
+        'total_chains': output.get('total_chains', 0),
+        'chains': output.get('chains', []),
+        'export_format': 'pdf_data',
+    }
+    log_action('sar_exported', 'system', {'job_id': job_id, 'format': 'json'})
+    return jsonify(export_data)
 
 
 
@@ -1726,14 +2384,24 @@ if __name__ == '__main__':
     bg_thread = threading.Thread(target=load_engineered_data_thread, daemon=True)
     bg_thread.start()
 
+    # Seed alert system from pipeline data
+    _seed_alerts()
+    print(f"[OK] Seeded {len(alerts_store)} alerts from pipeline data")
+
     print("Starting Flask server on http://localhost:5001")
     print("API Endpoints:")
-    print("  GET  /health          - Health check")
-    print("  POST /upload          - Upload CSV & run pipeline")
-    print("  POST /process         - Get pipeline results")
-    print("  GET  /chain/<id>      - Get chain details")
-    print("  GET  /account/<id>    - Get account Markov data")
-    print("  GET  /statistics      - Get pipeline statistics")
+    print("  GET  /health                    - Health check")
+    print("  POST /process                   - Get pipeline results")
+    print("  GET  /chain/<id>                - Get chain details")
+    print("  GET  /account/<id>              - Get account Markov data")
+    print("  GET  /account/<id>/timeline     - Account risk timeline")
+    print("  GET  /statistics                - Get pipeline statistics")
+    print("  POST /api/spiral/run            - Run spiral tracking")
+    print("  POST /api/auth/login            - RBAC login")
+    print("  GET  /api/alerts/list           - Alert management")
+    print("  GET  /api/audit/logs            - Audit trail")
+    print("  GET  /api/sar/export/<job_id>   - SAR export (CSV/JSON)")
     print()
 
     app.run(host='0.0.0.0', port=5001, debug=True)
+

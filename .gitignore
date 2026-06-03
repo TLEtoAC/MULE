@@ -182,3 +182,33 @@ SAR/confirmed_mule_chains.csv
 .scrapy
 /site
 **/tempCodeRunnerFile.py
+
+
+# ── Heavy Datasets & Databases ────────────────────────────────
+Data/
+*.csv
+*.db
+*.sqlite
+*.sqlite3
+**/bank_section/data/
+**/rbi_section/data/
+web/src/features/banks/bank_section/data/
+web/src/features/rbi/rbi_section/data/
+
+# ── Scripts & Launcher Files (e.g. bash/cmd) ──────────────────
+*.sh
+*.bat
+run_pipeline.sh
+start_all.sh
+start_all.bat
+
+# ── Test Scripts & Logs ───────────────────────────────────────
+test_*.py
+*_test.py
+*check*.py
+test_check.py
+test_check.log
+**/test_check.py
+**/test_check.log
+**/check_groq.py
+

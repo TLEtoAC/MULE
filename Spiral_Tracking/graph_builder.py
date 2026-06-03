@@ -17,7 +17,7 @@ import networkx as nx
 # CONFIGURATION
 # -------------------------------------------------------
 _PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-TRANSACTIONS_CSV = os.path.join(_PROJECT_ROOT, "synthetic_mule_transactions_d2.csv")
+TRANSACTIONS_CSV = os.path.join(_PROJECT_ROOT, "synthetic_mule_transactions2.csv")
 
 
 def _normalize_columns(df: pd.DataFrame) -> pd.DataFrame:
@@ -114,7 +114,7 @@ def build_directed_graph(df: pd.DataFrame) -> nx.DiGraph:
     """
     import numpy as np
 
-    print("  [GraphBuilder] Building directed graph (account → counterparty) ...")
+    print("  [GraphBuilder] Building directed graph (account -> counterparty) ...")
 
     # Vectorised src/dst assignment based on direction
     # direction == 'out' → money flows: _acct → _cpty

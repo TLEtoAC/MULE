@@ -10,7 +10,7 @@ import type {
     PipelineOutputsResponse
 } from '../types';
 
-const API_BASE_URL = 'http://localhost:5001';
+const API_BASE_URL = 'http://localhost:5001/api';
 
 /**
  * Upload CSV file and get pipeline results
@@ -65,7 +65,7 @@ export async function pollStatus(
 
         while (!isComplete) {
             const response = await fetch(`${API_BASE_URL}/status/${jobId}`);
-
+            
             if (!response.ok) {
                 const errorData = await response.json().catch(() => ({ error: response.statusText }));
                 throw new Error(errorData.error || `Failed to fetch status: ${response.statusText}`);
