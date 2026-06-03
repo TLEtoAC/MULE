@@ -1,9 +1,11 @@
 pandas
-langchain
-langchain-core
-langchain-community
-langchain-google-genai
-faiss-cpu
-pypdf
-sentence-transformers
 python-dotenv
+
+# Gemini / LangChain deps (commented out — replaced by Groq via stdlib urllib)
+# langchain
+# langchain-core
+# langchain-community
+# langchain-google-genai
+# faiss-cpu
+# pypdf
+# sentence-transformers

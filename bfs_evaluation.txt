@@ -5,35 +5,35 @@
   Transactions file  : synthetic_mule_transactions.csv
   Markov file        : markov_steady_states.csv
   Seed percentile    : 60th
-  Seed threshold     : 0.192983
+  Seed threshold     : 0.855769
   Max BFS depth      : 20
   Min txn amount     : 0.0
   Time window (days) : unlimited
   Mule ratio cutoff  : 0.0
-  Total accounts     : 5000
-  Ground-truth mules : 1000
-  Candidate chains   : 1622
-  Chain sizes        : min=2  max=5029  avg=24.7
+  Total accounts     : 1000
+  Ground-truth mules : 0
+  Candidate chains   : 3
+  Chain sizes        : min=8  max=940  avg=319.7
   Max hop depth      : min=1  max=1  avg=1.0
 
   [Markov seed nodes only]
-    Flagged   : 2017  (external nodes dropped: 0)
-    TP=999  FP=1018  FN=1  TN=2982
-    Accuracy  : 0.7962
-    Precision : 0.4953
-    Recall    : 0.9990
-    F1 Score  : 0.6622
+    Flagged   : 420  (external nodes dropped: 0)
+    TP=0  FP=420  FN=0  TN=580
+    Accuracy  : 0.5800
+    Precision : 0.0000
+    Recall    : 0.0000
+    F1 Score  : 0.0000
 
   [All accounts in BFS chains]
-    Flagged   : 2017  (external nodes dropped: 0)
-    TP=999  FP=1018  FN=1  TN=2982
-    Accuracy  : 0.7962
-    Precision : 0.4953
-    Recall    : 0.9990
-    F1 Score  : 0.6622
+    Flagged   : 945  (external nodes dropped: 0)
+    TP=0  FP=945  FN=0  TN=55
+    Accuracy  : 0.0550
+    Precision : 0.0000
+    Recall    : 0.0000
+    F1 Score  : 0.0000
 
   Confusion Matrix (BFS chains vs ground truth):
                    Pred: Normal   Pred: Mule
-  Actual: Normal         2982           1018   
-  Actual: Mule            1             999    
+  Actual: Normal          55            945    
+  Actual: Mule            0              0     
 =================================================================

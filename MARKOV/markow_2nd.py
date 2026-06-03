@@ -32,10 +32,46 @@ LAPLACE_EPS = 1e-6
 # -------------------------------------------------------
 def load_data(path: str) -> pd.DataFrame:
     df = pd.read_csv(path)
-    if "account_id" not in df.columns and "sender" in df.columns and "receiver" in df.columns and "direction" in df.columns:
+    
+    # 1. Expand each transaction into two rows (In/Out) if 'direction' is missing
+    # This is crucial for "random CSVs" that only have sender/receiver columns.
+    if "direction" not in df.columns:
+        if "sender" in df.columns and "receiver" in df.columns:
+            print("  [INFO] 'direction' column missing. Expanding 4-column CSV into In/Out flows...")
+            # Perspective of the Sender (Money flows OUT)
+            out_df = df.copy()
+            out_df["account_id"] = df["sender"]
+            out_df["counterparty"] = df["receiver"]
+            out_df["direction"] = "out"
+            
+            # Perspective of the Receiver (Money flows IN)
+            in_df = df.copy()
+            in_df["account_id"] = df["receiver"]
+            in_df["counterparty"] = df["sender"]
+            in_df["direction"] = "in"
+            
+            df = pd.concat([out_df, in_df], ignore_index=True)
+        else:
+            raise ValueError("CSV must contain 'direction' OR both 'sender' and 'receiver' columns.")
+    
+    # 2. Legacy fallback: Map account_id if missing (but direction exists)
+    elif "account_id" not in df.columns and "sender" in df.columns and "receiver" in df.columns:
         df["account_id"] = np.where(df["direction"] == "out", df["sender"], df["receiver"])
         df["counterparty"] = np.where(df["direction"] == "out", df["receiver"], df["sender"])
-    df["timestamp"] = pd.to_datetime(df["timestamp"], format='mixed', dayfirst=True)
+
+    # 3. Handle 'label' missing (default to normal for unsupervised detection)
+    if "label" not in df.columns:
+        df["label"] = "normal"
+    
+    # 4. Standardise timestamp parsing
+    df["timestamp"] = pd.to_datetime(df["timestamp"], errors='coerce')
+    
+    # Drop rows with unparseable timestamps
+    if df["timestamp"].isna().any():
+        initial_len = len(df)
+        df = df.dropna(subset=["timestamp"])
+        print(f"  [WARN] Dropped {initial_len - len(df)} rows with invalid timestamps.")
+
     df["year"] = df["timestamp"].dt.isocalendar().year
     df["week"] = df["timestamp"].dt.isocalendar().week
     df["year_week"] = (

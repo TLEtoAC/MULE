@@ -32,11 +32,21 @@ def reduce_embeddings(
 ) -> np.ndarray:
     """
     Reduce embedding dimension before clustering.
-    Helps with high-dim cosine geometry.
+    Adaptive: Adjusts n_components based on the actual number of samples to avoid SVD errors.
     """
-    if not use_pca or embeddings.shape[1] <= n_components:
+    n_samples = embeddings.shape[0]
+    
+    if not use_pca or n_samples <= 1:
         return embeddings
-    pca = PCA(n_components=n_components, random_state=42)
+        
+    # PCA requires n_components <= min(n_samples, n_features)
+    # We use n_samples - 1 to ensure a valid reduction
+    actual_components = min(n_components, n_samples - 1, embeddings.shape[1])
+    
+    if actual_components < 2:
+        return embeddings
+
+    pca = PCA(n_components=actual_components, random_state=42)
     return pca.fit_transform(embeddings)
 
 
@@ -138,14 +148,31 @@ class ChainClusterer:
 
     def fit_predict(self, embeddings: torch.Tensor) -> np.ndarray:
         emb = embeddings.numpy() if isinstance(embeddings, torch.Tensor) else embeddings
+        
+        # Adaptive fallback: If too little data, just assign everyone to cluster 0
+        n_samples = emb.shape[0]
+        if n_samples < self.hdb_params.get("min_cluster_size", 5) and self.method == "hdbscan":
+            print(f"[WARN] Too few samples ({n_samples}) for HDBSCAN. Falling back to single cluster.")
+            self.labels_ = np.zeros(n_samples, dtype=int)
+            return self.labels_
+        
+        if n_samples < 2:
+            self.labels_ = np.zeros(n_samples, dtype=int)
+            return self.labels_
+
         emb = reduce_embeddings(emb, self.pca_components, self.reduce_dim)
 
         if self.method == "hdbscan":
             labels, self.clusterer_ = cluster_hdbscan(emb, **self.hdb_params)
         elif self.method == "kmeans":
-            labels, self.clusterer_ = cluster_kmeans(emb, **self.km_params)
+            # Ensure k is valid
+            k = min(self.km_params["n_clusters"], n_samples)
+            params = self.km_params.copy()
+            params["n_clusters"] = k
+            labels, self.clusterer_ = cluster_kmeans(emb, **params)
         else:
-            labels, self.clusterer_ = cluster_ward(emb, n_clusters=self.km_params["n_clusters"])
+            k = min(self.km_params["n_clusters"], n_samples)
+            labels, self.clusterer_ = cluster_ward(emb, n_clusters=k)
 
         self.labels_ = labels
         n_clusters = len(set(labels)) - (1 if -1 in labels else 0)

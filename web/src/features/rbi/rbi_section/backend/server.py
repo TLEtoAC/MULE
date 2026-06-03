@@ -26,7 +26,7 @@ CONFIG_PATH = os.path.join(BACKEND_DIR, '..', 'config', 'rbi_config.json')
 with open(CONFIG_PATH, 'r') as f:
     config = json.load(f)
 
-BASE_DIR = os.path.abspath(os.path.join(BACKEND_DIR, '..', '..'))
+BASE_DIR = os.path.abspath(os.path.join(BACKEND_DIR, '..', '..', '..', 'banks'))
 RBI_DB = os.path.join(BACKEND_DIR, '..', 'data', 'rbi.db')
 
 app = Flask(__name__)
@@ -68,7 +68,7 @@ def gen_id(prefix):
     conn.close()
     return f'{prefix}-{today}-{str(count + 1).zfill(4)}'
 
-GROQ_MODELS = ['llama3-70b-8192', 'llama3-8b-8192', 'mixtral-8x7b-32768', 'gemma2-9b-it']
+GROQ_MODELS = ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant', 'mixtral-8x7b-32768', 'gemma2-9b-it']
 
 def call_groq(messages, max_tokens=600, temperature=0.3):
     if not GROQ_API_KEY:
@@ -88,7 +88,7 @@ def call_groq(messages, max_tokens=600, temperature=0.3):
                 'Authorization': f'Bearer {GROQ_API_KEY}',
                 'Content-Type': 'application/json',
                 'User-Agent': 'Mozilla/5.0',
-                'Accept': 'application/json',
+                'Accept': 'application/json',   
             }
         )
         try:
@@ -122,7 +122,7 @@ def get_aggregate_stats():
         if not conn:
             stats.append({'id': bank['id'], 'name': bank['name'], 'status': 'offline'})
             continue
-        try:
+        try:         
             mules = conn.execute("SELECT COUNT(*) FROM risk_scores WHERE is_mule=1").fetchone()[0]
             txs = conn.execute('SELECT COUNT(*) FROM transactions').fetchone()[0]
             alerts = conn.execute('SELECT COUNT(*) FROM alerts').fetchone()[0]
@@ -490,7 +490,7 @@ def list_directives():
         return jsonify(rows)
     except Exception as e:
         return jsonify({'error': str(e)}), 500
-
+ 
 @app.route('/api/directives', methods=['POST'])
 def create_directive():
     body = request.get_json(force=True, silent=True) or {}

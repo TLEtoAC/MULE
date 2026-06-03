@@ -630,7 +630,7 @@ def branch_risk():
     return jsonify({"branches": rows})
 
 # ── Groq AI Features ─────────────────────────────────────────────────────────
-GROQ_MODELS = ["llama3-70b-8192", "llama3-8b-8192", "mixtral-8x7b-32768", "gemma2-9b-it"]
+GROQ_MODELS = ["llama-3.3-70b-versatile", "llama-3.1-8b-instant", "mixtral-8x7b-32768", "gemma2-9b-it"]
 
 def call_groq(prompt, max_tokens=500, temperature=0.3):
     if not GROQ_API_KEY:

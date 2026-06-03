@@ -622,10 +622,33 @@ MULE_RATIO_THRESHOLD = 0.0    # set to 0 to disable filtering; raise to e.g. 0.3
 def load_data():
     print(f"[1/5] Loading transactions from '{TRANSACTIONS_CSV}' ...")
     df = pd.read_csv(TRANSACTIONS_CSV)
-    if "account_id" not in df.columns and "sender" in df.columns and "receiver" in df.columns and "direction" in df.columns:
+    
+    # --- Robust Column Handling (New in v2.1) ---
+    if "direction" not in df.columns:
+        if "sender" in df.columns and "receiver" in df.columns:
+            print("      [INFO] 'direction' missing. Expanding 4-column CSV into In/Out flows...")
+            out_df = df.copy()
+            out_df["account_id"] = df["sender"]
+            out_df["counterparty"] = df["receiver"]
+            out_df["direction"] = "out"
+            in_df = df.copy()
+            in_df["account_id"] = df["receiver"]
+            in_df["counterparty"] = df["sender"]
+            in_df["direction"] = "in"
+            df = pd.concat([out_df, in_df], ignore_index=True)
+        else:
+            raise ValueError("CSV must contain 'direction' OR both 'sender' and 'receiver'.")
+            
+    elif "account_id" not in df.columns and "sender" in df.columns and "receiver" in df.columns:
         df["account_id"] = np.where(df["direction"] == "out", df["sender"], df["receiver"])
         df["counterparty"] = np.where(df["direction"] == "out", df["receiver"], df["sender"])
-    df["timestamp"] = pd.to_datetime(df["timestamp"], format='mixed', dayfirst=True)
+
+    if "label" not in df.columns:
+        df["label"] = "normal"
+
+    df["timestamp"] = pd.to_datetime(df["timestamp"], errors='coerce')
+    df = df.dropna(subset=["timestamp"])
+
     print(f"      {len(df):,} transactions | {df['account_id'].nunique()} accounts")
 
     print(f"\n[2/5] Loading Markov scores from '{MARKOV_OUTPUT_CSV}' ...")

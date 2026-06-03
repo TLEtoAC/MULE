@@ -18,7 +18,7 @@ print(f"🔑 Key found: {API_KEY[:8]}...{API_KEY[-4:]}")
 print("📡 Testing connection to Groq...\n")
 
 payload = json.dumps({
-    "model": "llama3-8b-8192",
+    "model": "llama-3.1-8b-instant",
     "messages": [{"role": "user", "content": "Say 'API key works!' in exactly 3 words."}],
     "max_tokens": 20
 }).encode()
