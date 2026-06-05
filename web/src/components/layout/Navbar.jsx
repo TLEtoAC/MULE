@@ -9,7 +9,7 @@ const NAV_GROUPS = [
             { label: 'Home', hash: '' },
             { label: 'RBI Brain', hash: 'rbi' },
             { label: 'Banks', hash: 'banks' },
-            { label: 'Network', hash: 'network' },
+            { label: 'About', hash: 'about' },
         ]
     },
     {
@@ -22,9 +22,7 @@ const NAV_GROUPS = [
     {
         label: 'Operations',
         items: [
-            { label: 'Enforcement', hash: 'enforcement' },
-            { label: 'Alerts', hash: 'alerts' },
-            { label: 'User', hash: 'user' },
+            { label: 'Verification', hash: 'verification' },
             { label: 'Audit', hash: 'audit' },
         ]
     },

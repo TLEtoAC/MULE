@@ -671,6 +671,31 @@ def register_mock_endpoints(app):
         if not phone or not aadhaar:
             return jsonify({'error': 'Mobile number and Aadhaar number are required.'}), 400
             
+        # Ensure transactions and dynamic mules are loaded in the Flask process
+        try:
+            import sys
+            project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+            spiral_dir = os.path.join(project_root, 'Spiral_Tracking')
+            if spiral_dir not in sys.path:
+                sys.path.insert(0, spiral_dir)
+            import markov_checker
+            import graph_builder
+            data_cache = {}
+            if 'server' in sys.modules:
+                data_cache = sys.modules['server'].data_cache
+            elif '__main__' in sys.modules and hasattr(sys.modules['__main__'], 'data_cache'):
+                data_cache = sys.modules['__main__'].data_cache
+            if not getattr(markov_checker, '_dynamic_mules', None):
+                if 'spiral_df' in data_cache:
+                    df = data_cache['spiral_df']
+                else:
+                    df = graph_builder.load_transactions()
+                    data_cache['spiral_df'] = df
+                    if 'spiral_graph' not in data_cache:
+                        data_cache['spiral_graph'] = graph_builder.build_directed_graph(df)
+        except Exception as e:
+            print(f"Error pre-loading transactions in verify_customer: {e}")
+            
         def clean_val(val):
             return "".join([c for c in val if c.isdigit()])
             
@@ -727,6 +752,22 @@ def register_mock_endpoints(app):
                 print(e)
             finally:
                 conn.close()
+
+        # Import markov_checker dynamically to verify dynamic labels
+        import sys
+        project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        spiral_dir = os.path.join(project_root, 'Spiral_Tracking')
+        if spiral_dir not in sys.path:
+            sys.path.insert(0, spiral_dir)
+        try:
+            import markov_checker
+            is_mule_from_markov = markov_checker.is_mule(acc_id)
+            print(f"[VERIFY] Checking markov status for {acc_id}: {is_mule_from_markov}")
+            if is_mule_from_markov:
+                is_mule = 1
+                risk_score = max(risk_score, 85)
+        except Exception as ex:
+            print(f"Error checking markov status in verify_customer: {ex}")
                 
         project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         paths_path = os.path.join(project_root, 'bfs_transaction_paths.csv')
@@ -758,11 +799,20 @@ def register_mock_endpoints(app):
                     amt = float(tx['amount'])
                     if cp not in seen_nodes:
                         seen_nodes.add(cp)
+                        
+                        # Check dynamic classification of counterparty
+                        is_cp_mule = False
+                        try:
+                            import markov_checker
+                            is_cp_mule = markov_checker.is_mule(cp)
+                        except Exception:
+                            pass
+                            
                         personal_network['nodes'].append({
                             'id': cp,
                             'label': cp,
                             'group': 'counterparty',
-                            'mule_score': 0.8 if str(tx['label']) in ('mule', '1', 1) else 0.1
+                            'mule_score': 0.8 if (str(tx['label']) in ('mule', '1', 1) or is_cp_mule) else 0.1
                         })
                     personal_network['links'].append({
                         'source': acc_id,
@@ -790,19 +840,37 @@ def register_mock_endpoints(app):
                         
                     if src not in seen_nodes:
                         seen_nodes.add(src)
+                        
+                        # Check dynamic classification of src
+                        is_src_mule = True
+                        try:
+                            import markov_checker
+                            is_src_mule = markov_checker.is_mule(src)
+                        except Exception:
+                            pass
+                            
                         personal_network['nodes'].append({
                             'id': src,
                             'label': src,
                             'group': 'mule_chain_node',
-                            'mule_score': 0.9
+                            'mule_score': 0.9 if is_src_mule else 0.5
                         })
                     if dst not in seen_nodes:
                         seen_nodes.add(dst)
+                        
+                        # Check dynamic classification of dst
+                        is_dst_mule = True
+                        try:
+                            import markov_checker
+                            is_dst_mule = markov_checker.is_mule(dst)
+                        except Exception:
+                            pass
+                            
                         personal_network['nodes'].append({
                             'id': dst,
                             'label': dst,
                             'group': 'mule_chain_node',
-                            'mule_score': 0.9
+                            'mule_score': 0.9 if is_dst_mule else 0.5
                         })
                     personal_network['links'].append({
                         'source': src,

@@ -40,7 +40,7 @@ def load_all_configs():
             with open(os.path.join(CONFIG_DIR, fname), "r") as f:
                 cfg = json.load(f)
                 _bank_configs[cfg["bank_id"]] = cfg
-    print(f"✓ Loaded configs for {len(_bank_configs)} bank(s): {list(_bank_configs.keys())}")
+    print(f"[OK] Loaded configs for {len(_bank_configs)} bank(s): {list(_bank_configs.keys())}")
 
 def get_bank_config(bank_id):
     return _bank_configs.get(bank_id)

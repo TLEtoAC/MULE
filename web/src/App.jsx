@@ -9,14 +9,17 @@ import { useAudioSystem } from './hooks/useAudioSystem';
 import SonarRipple from './components/ui/SonarRipple';
 import BiometricGate from './components/ui/BiometricGate';
 import ErrorBoundary from './features/transaction-analysis/components/ErrorBoundary';
+import GlobalChatbot from './components/ui/GlobalChatbot';
 
 const TransactionAnalysis = React.lazy(() => import('./features/transaction-analysis/components/TransactionAnalysis'));
 const SARInvestigation = React.lazy(() => import('./features/sar/SARInvestigation'));
 const RBIBrain = React.lazy(() => import('./features/rbi/RBIBrain'));
 const Banks = React.lazy(() => import('./features/banks/Banks'));
-const Network = React.lazy(() => import('./features/network/Network'));
-const Enforcement = React.lazy(() => import('./features/enforcement/Enforcement'));
+const VerificationPortal = React.lazy(() => import('./features/verification/VerificationPortal'));
 const About = React.lazy(() => import('./features/about/About'));
+const SpiralTracker = React.lazy(() => import('./features/spiral/SpiralTracker'));
+const SankeyDiagram = React.lazy(() => import('./features/network/SankeyDiagram'));
+const AuditTrail = React.lazy(() => import('./features/audit/AuditTrail'));
 
 const PageLoader = ({ label = 'LOADING' }) => (
   <div className="h-screen w-full flex items-center justify-center">
@@ -31,7 +34,7 @@ const PageLoader = ({ label = 'LOADING' }) => (
 );
 
 function App() {
-  const [authenticated, setAuthenticated] = React.useState(false);
+  const [authenticated, setAuthenticated] = React.useState(true);
   const [loading, setLoading] = React.useState(true);
   const [currentPage, setCurrentPage] = React.useState('home');
   const { initAudio, playClick, playHover } = useAudioSystem();
@@ -67,6 +70,7 @@ function App() {
           <div className="fixed inset-0 pointer-events-none z-[9998] bg-[radial-gradient(circle_at_center,transparent_0%,rgba(0,0,0,0.4)_100%)]" />
 
           <Navbar />
+          <GlobalChatbot />
 
           <main>
             {currentPage === 'home' && (
@@ -104,21 +108,33 @@ function App() {
               </Suspense>
             )}
 
-            {currentPage === 'network' && (
-              <Suspense fallback={<PageLoader label="LOADING NETWORK" />}>
-                <ErrorBoundary><Network /></ErrorBoundary>
-              </Suspense>
-            )}
-
-            {currentPage === 'enforcement' && (
-              <Suspense fallback={<PageLoader label="LOADING ENFORCEMENT" />}>
-                <ErrorBoundary><Enforcement /></ErrorBoundary>
+            {(currentPage === 'verification' || currentPage === 'network' || currentPage === 'enforcement' || currentPage === 'user') && (
+              <Suspense fallback={<PageLoader label="LOADING VERIFICATION PLATFORM" />}>
+                <ErrorBoundary><VerificationPortal /></ErrorBoundary>
               </Suspense>
             )}
 
             {currentPage === 'about' && (
               <Suspense fallback={<PageLoader label="LOADING" />}>
                 <ErrorBoundary><About /></ErrorBoundary>
+              </Suspense>
+            )}
+
+            {currentPage === 'spiral' && (
+              <Suspense fallback={<PageLoader label="LOADING SPIRAL PIPELINE" />}>
+                <ErrorBoundary><SpiralTracker /></ErrorBoundary>
+              </Suspense>
+            )}
+
+            {currentPage === 'sankey' && (
+              <Suspense fallback={<PageLoader label="LOADING SANKEY DIAGRAM" />}>
+                <ErrorBoundary><SankeyDiagram /></ErrorBoundary>
+              </Suspense>
+            )}
+
+            {currentPage === 'audit' && (
+              <Suspense fallback={<PageLoader label="LOADING AUDIT TRAIL" />}>
+                <ErrorBoundary><AuditTrail /></ErrorBoundary>
               </Suspense>
             )}
 

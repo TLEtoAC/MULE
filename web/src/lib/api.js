@@ -122,6 +122,21 @@ export const spiral = {
     results: () => request('/api/spiral/results'),
     networkDetail: (idx) => request(`/api/spiral/network/${idx}`),
     checkAccount: (accountId) => request(`/api/spiral/check-account/${encodeURIComponent(accountId)}`),
+    upload: (formData) => {
+        const headers = {};
+        if (authToken) headers['Authorization'] = `Bearer ${authToken}`;
+        return fetch(`${API}/api/spiral/upload`, {
+            method: 'POST',
+            headers,
+            body: formData
+        }).then(async res => {
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                throw new Error(data.error || `Upload failed: ${res.statusText}`);
+            }
+            return data;
+        });
+    }
 };
 
 // ── Alert Management ───────────────────────────────────────
@@ -161,3 +176,11 @@ export const timeline = {
 export const sarExport = {
     download: (jobId, format = 'json') => `${API}/api/sar/export/${jobId}?format=${format}`,
 };
+
+// ── AI Services ────────────────────────────────────────────
+export const ai = {
+    chat: (messages) => request('/api/ai/chat', {
+        method: 'POST', body: JSON.stringify({ messages }),
+    }),
+};
+

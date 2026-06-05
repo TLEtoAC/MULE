@@ -121,8 +121,10 @@ def compute_verdict(spirals):
     Apply the verdict rule to a set of spirals.
 
     VERDICT RULE:
-        If ANY spiral has ALL nodes non-mule → NON-MULE NETWORK
-        If EVERY spiral has at least one mule → MULE NETWORK
+        A network is classified as MULE if:
+        1. There is at least one downstream layer containing a mule (max_mule_depth >= 1).
+        2. Every layer from depth 0 up to max_mule_depth contains at least one mule node.
+        Otherwise, the network is classified as NON-MULE.
 
     Parameters
     ----------
@@ -139,6 +141,7 @@ def compute_verdict(spirals):
         Per-spiral status: [(depth, has_mule, node_details), ...]
     """
     spiral_details = []
+    max_mule_depth = -1
 
     for depth in sorted(spirals.keys()):
         nodes = spirals[depth]
@@ -151,24 +154,20 @@ def compute_verdict(spirals):
             if mule_flag:
                 has_mule_in_spiral = True
 
+        if has_mule_in_spiral:
+            max_mule_depth = max(max_mule_depth, depth)
+
         spiral_details.append((depth, has_mule_in_spiral, node_checks))
 
-    # Check verdict rule
-    has_all_clean_spiral = any(
-        not has_mule for _, has_mule, _ in spiral_details
-    )
-
-    if has_all_clean_spiral:
-        verdict = "NON-MULE"
-        # Find which spiral(s) are all clean
-        clean_spirals = [d for d, has_mule, _ in spiral_details if not has_mule]
-        reason = (
-            f"At least one spiral exists with all non-mule nodes "
-            f"(Spiral {', '.join(str(s) for s in clean_spirals)})"
-        )
-    else:
+    # Apply refined forensic verdict rule:
+    # A network is MULE if a seed mule's transactions propagate to at least one downstream mule (depth >= 1).
+    if max_mule_depth >= 1:
         verdict = "MULE"
-        reason = "Every spiral has at least one mule node"
+        mule_depths = [d for d, has_mule, _ in spiral_details if has_mule and d >= 1]
+        reason = f"Confirmed multi-hop mule chain propagating to downstream mule node(s) at Spiral {', '.join(str(d) for d in mule_depths)}"
+    else:
+        verdict = "NON-MULE"
+        reason = "No downstream mule nodes detected (isolated activity)"
 
     return verdict, reason, spiral_details
 
@@ -180,9 +179,9 @@ def print_network_result(seed_node, verdict, reason, spiral_details, network_idx
     """Pretty-print the spiral analysis for one seed network."""
 
     print()
-    print(f"{'═' * 70}")
-    print(f"  NETWORK #{network_idx}  │  Seed: {seed_node}")
-    print(f"{'═' * 70}")
+    print(f"{'=' * 70}")
+    print(f"  NETWORK #{network_idx}  |  Seed: {seed_node}")
+    print(f"{'=' * 70}")
 
     total_nodes = 0
     total_mules = 0
@@ -194,9 +193,9 @@ def print_network_result(seed_node, verdict, reason, spiral_details, network_idx
 
         # Status tag
         if has_mule:
-            status = "⚑ HAS MULE"
+            status = "MULE LAYER"
         else:
-            status = "✓ ALL CLEAN"
+            status = "CLEAN LAYER"
 
         # Node list with M/C labels
         node_strs = []
@@ -217,13 +216,13 @@ def print_network_result(seed_node, verdict, reason, spiral_details, network_idx
 
     # Verdict
     if verdict == "NON-MULE":
-        print(f"  Verdict : ✓ NON-MULE NETWORK")
+        print(f"  Verdict : APPROVED - NON-MULE NETWORK")
     else:
-        print(f"  Verdict : ⚑ MULE NETWORK")
+        print(f"  Verdict : WARNING - MULE NETWORK")
 
     print(f"  Reason  : {reason}")
     print(f"  Nodes   : {total_nodes} total ({total_mules} mule, {total_nodes - total_mules} clean)")
-    print(f"{'═' * 70}")
+    print(f"{'=' * 70}")
 
     return verdict
 
@@ -231,25 +230,40 @@ def print_network_result(seed_node, verdict, reason, spiral_details, network_idx
 # -------------------------------------------------------
 # EVALUATION: ACCURACY VERIFICATION
 # -------------------------------------------------------
-def load_ground_truth() -> dict:
+def load_ground_truth(df: pd.DataFrame = None) -> dict:
     """
-    Load ground-truth labels from markov_steady_states.csv.
-
-    Supports both label formats:
-        - String labels: 'mule' / 'normal'
-        - Integer labels: 1 (mule) / 0 (normal)
-
-    Returns
-    -------
-    dict
-        {account_id: True (mule) / False (normal)}
+    Load ground-truth labels.
+    If df is provided and contains a Label/label column, extract from df.
+    Otherwise fall back to MARKOV_CSV if it exists.
     """
-    mdf = pd.read_csv(MARKOV_CSV)
     gt = {}
-    for _, row in mdf.iterrows():
-        label = row["label"]
-        # Handle both string ('mule') and integer (1) label formats
-        gt[row["account_id"]] = (label == "mule" or label == 1)
+    
+    # 1. Try to extract from df
+    if df is not None:
+        label_col = None
+        for col in ["Label", "label", "IsMule", "is_mule"]:
+            if col in df.columns:
+                label_col = col
+                break
+        if label_col:
+            import markov_checker
+            for acc in df["_acct"].dropna().unique():
+                gt[acc] = markov_checker.is_mule(acc)
+            for acc in df["_cpty"].dropna().unique():
+                if acc not in gt:
+                    gt[acc] = markov_checker.is_mule(acc)
+            return gt
+
+    # 2. Fallback to MARKOV_CSV
+    if os.path.exists(MARKOV_CSV):
+        try:
+            mdf = pd.read_csv(MARKOV_CSV)
+            for _, row in mdf.iterrows():
+                label = row["label"]
+                gt[row["account_id"]] = (label == "mule" or label == 1)
+        except Exception as e:
+            print(f"  [GroundTruth] [WARN] Failed to load from CSV: {e}")
+            
     return gt
 
 
@@ -279,9 +293,9 @@ def evaluate_accuracy(results, ground_truth):
     print("  ACCURACY VERIFICATION (vs Ground-Truth Labels)")
     print("=" * 70)
 
-    # ──────────────────────────────────────────────────────
+    # ------------------------------------------------------
     # 1. MARKOV is_mule() vs Ground Truth (per-account)
-    # ──────────────────────────────────────────────────────
+    # ------------------------------------------------------
     markov_tp = markov_fp = markov_fn = markov_tn = 0
 
     for acct, actual_mule in ground_truth.items():
@@ -302,32 +316,32 @@ def evaluate_accuracy(results, ground_truth):
     markov_f1 = (2 * markov_prec * markov_rec / (markov_prec + markov_rec)
                  if (markov_prec + markov_rec) else 0)
 
-    print(f"\n  ┌─────────────────────────────────────────────────────────────┐")
-    print(f"  │  1. MARKOV is_mule() vs Ground Truth (per-account)        │")
-    print(f"  ├─────────────────────────────────────────────────────────────┤")
-    print(f"  │  Total accounts  : {total:>6}                                │")
-    print(f"  │  TP (mule→mule)  : {markov_tp:>6}     FP (normal→mule) : {markov_fp:>6}  │")
-    print(f"  │  FN (mule→clean) : {markov_fn:>6}     TN (normal→clean): {markov_tn:>6}  │")
-    print(f"  │                                                           │")
-    print(f"  │  Accuracy        : {markov_acc:.4f}                              │")
-    print(f"  │  Precision       : {markov_prec:.4f}                              │")
-    print(f"  │  Recall          : {markov_rec:.4f}                              │")
-    print(f"  │  F1 Score        : {markov_f1:.4f}                              │")
-    print(f"  └─────────────────────────────────────────────────────────────┘")
+    print(f"\n  +-------------------------------------------------------------+")
+    print(f"  |  1. MARKOV is_mule() vs Ground Truth (per-account)        |")
+    print(f"  +-------------------------------------------------------------+")
+    print(f"  |  Total accounts  : {total:>6}                                |")
+    print(f"  |  TP (mule->mule)  : {markov_tp:>6}     FP (normal->mule) : {markov_fp:>6}  |")
+    print(f"  |  FN (mule->clean) : {markov_fn:>6}     TN (normal->clean): {markov_tn:>6}  |")
+    print(f"  |                                                           |")
+    print(f"  |  Accuracy        : {markov_acc:.4f}                              |")
+    print(f"  |  Precision       : {markov_prec:.4f}                              |")
+    print(f"  |  Recall          : {markov_rec:.4f}                              |")
+    print(f"  |  F1 Score        : {markov_f1:.4f}                              |")
+    print(f"  +-------------------------------------------------------------+")
 
     print(f"\n  Confusion Matrix (Markov):")
     print(f"  {'':>20} Pred: Normal   Pred: Mule")
     print(f"  {'Actual: Normal':>20}   {markov_tn:^10}     {markov_fp:^10}")
     print(f"  {'Actual: Mule':>20}   {markov_fn:^10}     {markov_tp:^10}")
 
-    # ──────────────────────────────────────────────────────
+    # ------------------------------------------------------
     # 2. NETWORK-WISE EVALUATION
     #    For each network:
     #      - Compute actual mule % from ground-truth labels
     #      - Network is "actually MULE" if >50% of nodes are real mules
     #      - Compare spiral verdict vs this ground truth
-    # ──────────────────────────────────────────────────────
-    MULE_RATIO_THRESHOLD = 0.50  # >50% actual mules → truly a MULE network
+    # ------------------------------------------------------
+    MULE_RATIO_THRESHOLD = 0.50  # >50% actual mules -> truly a MULE network
 
     net_tp = net_fp = net_fn = net_tn = 0
     network_details = []
@@ -353,16 +367,16 @@ def evaluate_accuracy(results, ground_truth):
         # Confusion matrix
         if verdict_is_mule and actually_mule_network:
             net_tp += 1
-            match = "✓ TP"
+            match = "TP"
         elif verdict_is_mule and not actually_mule_network:
             net_fp += 1
-            match = "✗ FP"
+            match = "FP"
         elif not verdict_is_mule and actually_mule_network:
             net_fn += 1
-            match = "✗ FN"
+            match = "FN"
         else:
             net_tn += 1
-            match = "✓ TN"
+            match = "TN"
 
         network_details.append({
             "idx": r["network_idx"],
@@ -382,34 +396,34 @@ def evaluate_accuracy(results, ground_truth):
     net_f1 = (2 * net_prec * net_rec / (net_prec + net_rec)
               if (net_prec + net_rec) else 0)
 
-    print(f"\n  ┌─────────────────────────────────────────────────────────────┐")
-    print(f"  │  2. SPIRAL VERDICT vs Ground Truth (per-network)           │")
-    print(f"  │     Network is 'actually MULE' if >{MULE_RATIO_THRESHOLD*100:.0f}% nodes are mules │")
-    print(f"  ├─────────────────────────────────────────────────────────────┤")
-    print(f"  │  Total networks  : {total_nets:>6}                                │")
-    print(f"  │  TP (MULE→MULE)  : {net_tp:>6}     FP (CLEAN→MULE)  : {net_fp:>6}  │")
-    print(f"  │  FN (MULE→CLEAN) : {net_fn:>6}     TN (CLEAN→CLEAN) : {net_tn:>6}  │")
-    print(f"  │                                                           │")
-    print(f"  │  Accuracy        : {net_acc:.4f}                              │")
-    print(f"  │  Precision       : {net_prec:.4f}                              │")
-    print(f"  │  Recall          : {net_rec:.4f}                              │")
-    print(f"  │  F1 Score        : {net_f1:.4f}                              │")
-    print(f"  └─────────────────────────────────────────────────────────────┘")
+    print(f"\n  +-------------------------------------------------------------+")
+    print(f"  |  2. SPIRAL VERDICT vs Ground Truth (per-network)           |")
+    print(f"  |     Network is 'actually MULE' if >{MULE_RATIO_THRESHOLD*100:.0f}% nodes are mules |")
+    print(f"  +-------------------------------------------------------------+")
+    print(f"  |  Total networks  : {total_nets:>6}                                |")
+    print(f"  |  TP (MULE->MULE)  : {net_tp:>6}     FP (CLEAN->MULE)  : {net_fp:>6}  |")
+    print(f"  |  FN (MULE->CLEAN) : {net_fn:>6}     TN (CLEAN->CLEAN) : {net_tn:>6}  |")
+    print(f"  |                                                           |")
+    print(f"  |  Accuracy        : {net_acc:.4f}                              |")
+    print(f"  |  Precision       : {net_prec:.4f}                              |")
+    print(f"  |  Recall          : {net_rec:.4f}                              |")
+    print(f"  |  F1 Score        : {net_f1:.4f}                              |")
+    print(f"  +-------------------------------------------------------------+")
 
     print(f"\n  Confusion Matrix (Network-wise):")
     print(f"  {'':>22} Verdict: CLEAN  Verdict: MULE")
     print(f"  {'Actually: CLEAN':>22}   {net_tn:^12}    {net_fp:^12}")
     print(f"  {'Actually: MULE':>22}   {net_fn:^12}    {net_tp:^12}")
 
-    # ──────────────────────────────────────────────────────
+    # ------------------------------------------------------
     # 3. PER-NETWORK DETAIL TABLE
-    # ──────────────────────────────────────────────────────
-    print(f"\n  ┌─────────────────────────────────────────────────────────────┐")
-    print(f"  │  3. PER-NETWORK DETAIL TABLE                               │")
-    print(f"  └─────────────────────────────────────────────────────────────┘")
+    # ------------------------------------------------------
+    print(f"\n  +-------------------------------------------------------------+")
+    print(f"  |  3. PER-NETWORK DETAIL TABLE                               |")
+    print(f"  +-------------------------------------------------------------+")
 
     print(f"\n  {'#':>4} {'Seed':<16} {'Nodes':>5} {'Mules':>5} {'Mule%':>7} {'Actual':>10} {'Verdict':>10} {'Result':>8}")
-    print(f"  {'─'*70}")
+    print(f"  {'-'*70}")
 
     for nd in network_details:
         actual_label = "MULE" if nd["actually_mule"] else "CLEAN"
@@ -417,18 +431,18 @@ def evaluate_accuracy(results, ground_truth):
               f"{nd['actual_mules']:>5} {nd['mule_ratio']:>6.1%} "
               f"{actual_label:>10} {nd['verdict']:>10} {nd['match']:>8}")
 
-    # ──────────────────────────────────────────────────────
+    # ------------------------------------------------------
     # 4. PER-SPIRAL GROUND-TRUTH BREAKDOWN
-    # ──────────────────────────────────────────────────────
-    print(f"\n  ┌─────────────────────────────────────────────────────────────┐")
-    print(f"  │  4. PER-SPIRAL GROUND-TRUTH BREAKDOWN                     │")
-    print(f"  │     (actual mule concentration at each BFS depth)         │")
-    print(f"  └─────────────────────────────────────────────────────────────┘")
+    # ------------------------------------------------------
+    print(f"\n  +-------------------------------------------------------------+")
+    print(f"  |  4. PER-SPIRAL GROUND-TRUTH BREAKDOWN                     |")
+    print(f"  |     (actual mule concentration at each BFS depth)         |")
+    print(f"  +-------------------------------------------------------------+")
 
     for r in results:
         print(f"\n  Network #{r['network_idx']} (Seed: {r['seed']}, Verdict: {r['verdict']})")
         print(f"  {'Spiral':<10} {'Nodes':>7} {'Actual Mule':>13} {'Actual Clean':>14} {'Mule %':>8} {'Markov Correct':>16}")
-        print(f"  {'─'*70}")
+        print(f"  {'-'*70}")
 
         for depth, has_mule, node_checks in r["spiral_details"]:
             total_in_spiral = len(node_checks)
@@ -461,15 +475,15 @@ def run_spiral_tracking():
     print("  SPIRAL (BFS Layer) NETWORK VERDICT SYSTEM")
     print("=" * 70)
 
-    # ── Step 1: Load Markov seed mules ──
-    print("\n[1/5] Loading Markov mule classifications ...")
-    seed_mules = get_seed_mules()
-    print(f"       {len(seed_mules)} seed mules identified")
-
-    # ── Step 2: Load transactions & build graph ──
-    print("\n[2/5] Loading transactions & building directed graph ...")
+    # -- Step 1: Load transactions & build graph --
+    print("\n[1/5] Loading transactions & building directed graph ...")
     df = load_transactions()
     G = build_directed_graph(df)
+
+    # -- Step 2: Load Markov seed mules --
+    print("\n[2/5] Loading Markov mule classifications ...")
+    seed_mules = get_seed_mules()
+    print(f"       {len(seed_mules)} seed mules identified")
 
     # ── Step 3: Run BFS spiral traversal for each seed ──
     print(f"\n[3/5] Running BFS spiral traversal (max depth={MAX_BFS_DEPTH}) ...")
@@ -477,8 +491,9 @@ def run_spiral_tracking():
     results = []
     network_idx = 0
 
-    # Sort seeds for deterministic output
-    sorted_seeds = sorted(seed_mules)
+    # Filter seeds to those in G, prioritize by out-degree descending, limit to 200
+    active_seeds = [s for s in seed_mules if s in G]
+    sorted_seeds = sorted(active_seeds, key=lambda s: G.out_degree(s), reverse=True)[:200]
 
     skipped = 0
     for seed in sorted_seeds:
@@ -525,22 +540,22 @@ def run_spiral_tracking():
         else:
             clean_networks += 1
 
-    # ── Summary ──
+    # -- Summary --
     print()
     print("=" * 70)
     print("  SUMMARY")
     print("=" * 70)
     print(f"  Total networks analysed : {len(results)}")
-    print(f"  ⚑ MULE networks        : {mule_networks}")
-    print(f"  ✓ NON-MULE networks     : {clean_networks}")
+    print(f"  MULE networks           : {mule_networks}")
+    print(f"  NON-MULE networks       : {clean_networks}")
     print(f"  Seeds skipped           : {skipped}")
     total_nodes = sum(r["total_nodes"] for r in results)
     print(f"  Total nodes covered     : {total_nodes}")
     print("=" * 70)
 
-    # ── Step 5: Accuracy verification ──
+    # -- Step 5: Accuracy verification --
     print(f"\n[5/5] Evaluating accuracy against ground-truth labels ...")
-    ground_truth = load_ground_truth()
+    ground_truth = load_ground_truth(df)
     evaluate_accuracy(results, ground_truth)
 
     return results

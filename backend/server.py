@@ -67,13 +67,74 @@ data_cache = {
     'mule_chains': pd.DataFrame(),
     'sar_reports': pd.DataFrame(),
     'transactions': pd.DataFrame(),
-    'engineered': pd.DataFrame()
+    'engineered': pd.DataFrame(),
+    'bank_accounts': {}
 }
 jobs = {}
 
 # Status of heavy background data loading
 engineered_data_status = 'pending'  # pending, loading, complete, error
 engineered_data_error = None
+
+
+def load_bank_accounts_data():
+    """Load all bank accounts data from engineered files, using a cache file for fast restarts."""
+    cache_path = os.path.join(BASE_DIR, "Data", "Engineered", "bank_accounts_metadata_cache.json")
+    
+    if os.path.exists(cache_path):
+        try:
+            print("[STARTUP] Loading bank accounts metadata from cache file...")
+            with open(cache_path, "r", encoding="utf-8") as f:
+                bank_accounts = json.load(f)
+            print(f"  [OK] Loaded bank accounts metadata from cache: {len(bank_accounts)} records")
+            return bank_accounts
+        except Exception as e:
+            print(f"  [WARN] Failed to load bank accounts metadata from cache: {e}. Rebuilding...")
+
+    engineered_dir = os.path.join(BASE_DIR, "Data", "Engineered")
+    bank_accounts = {}
+    if os.path.exists(engineered_dir):
+        cols_to_use = [
+            'AccountID', 'CustomerID', 'Name', 'DOB', 'Gender', 'Occupation',
+            'Income', 'Address_City', 'Address_State', 'Address_PIN', 'PhoneNumber',
+            'Email', 'AccountType', 'AccountStatus', 'RiskCategory', 'KYCLevel',
+            'BalanceAfter', 'BranchCode'
+        ]
+        print("[STARTUP] Rebuilding bank accounts metadata cache from Engineered CSV files...")
+        for filename in os.listdir(engineered_dir):
+            if filename.endswith(".csv") and "_Engineered" in filename:
+                bank_name = filename.split("_")[0].upper() # e.g. AXIS, BOM, HDFC, PNB, SBI
+                path = os.path.join(engineered_dir, filename)
+                try:
+                    print(f"  [LOAD] Reading {filename}...")
+                    df = pd.read_csv(path, usecols=cols_to_use, low_memory=False)
+                    df_unique = df.drop_duplicates(subset=['AccountID'])
+                    
+                    # Convert column names to lowercase for frontend/legacy compatibility
+                    df_unique.columns = [c.strip().lower() for c in df_unique.columns]
+                    
+                    for _, row in df_unique.iterrows():
+                        row_dict = {k: (None if pd.isna(v) else v) for k, v in row.to_dict().items()}
+                        acct_id = str(row_dict.get('accountid', '')).strip().upper()
+                        if acct_id:
+                            row_dict['bank'] = bank_name
+                            bank_accounts[acct_id] = row_dict
+                    print(f"    [OK] Extracted {len(df_unique)} accounts from {filename}")
+                except Exception as e:
+                    print(f"    [ERR] Failed to load {filename}: {e}")
+        
+        # Save to cache file
+        try:
+            with open(cache_path, "w", encoding="utf-8") as f:
+                json.dump(bank_accounts, f, ensure_ascii=False, indent=2)
+            print(f"  [OK] Saved bank accounts metadata cache: {len(bank_accounts)} records")
+        except Exception as e:
+            print(f"  [WARN] Failed to write cache file: {e}")
+            
+    else:
+        print(f"  [SKIP] Engineered bank directory not found at: {engineered_dir}")
+        
+    return bank_accounts
 
 
 def load_critical_data():
@@ -99,6 +160,13 @@ def load_critical_data():
                 print(f"  [ERR] Failed to load {label}: {e}")
         else:
             print(f"  [SKIP] {label} not found (will generate on first upload)")
+
+    # Load raw bank account details from Data/Raw
+    try:
+        data_cache['bank_accounts'] = load_bank_accounts_data()
+        print(f"  [OK] Bank accounts total records loaded: {len(data_cache['bank_accounts'])}")
+    except Exception as e:
+        print(f"  [ERR] Failed to load bank accounts: {e}")
 
     print("[STARTUP] Critical data ready.\n")
     return True
@@ -779,6 +847,132 @@ def sar_status(job_id):
 spiral_cache = {}
 
 
+@app.route('/api/spiral/upload', methods=['POST'])
+def upload_spiral_csv():
+    """Upload a transaction CSV for spiral and sankey tracking."""
+    try:
+        if 'file' not in request.files:
+            return jsonify({'error': 'No file part in the request'}), 400
+        
+        file = request.files['file']
+        if file.filename == '':
+            return jsonify({'error': 'No selected file'}), 400
+            
+        if not file.filename.endswith('.csv'):
+            return jsonify({'error': 'Only CSV files are supported'}), 400
+
+        # Create temporary path, then validate columns
+        temp_path = os.path.join(BASE_DIR, "uploaded_transactions.csv")
+        file.save(temp_path)
+        
+        try:
+            df = pd.read_csv(temp_path)
+            
+            # Rename columns to standard lowercase format
+            col_mapping = {}
+            for col in df.columns:
+                lower = col.lower()
+                if lower in ['sender', 'account_id', 'accountid']:
+                    col_mapping[col] = 'account_id'
+                elif lower in ['receiver', 'counterparty', 'counterpartyaccount']:
+                    col_mapping[col] = 'counterparty'
+                elif lower in ['direction', 'txntype']:
+                    col_mapping[col] = 'direction'
+                elif lower in ['amount']:
+                    col_mapping[col] = 'amount'
+                elif lower in ['timestamp', 'transaction_timestamp']:
+                    col_mapping[col] = 'timestamp'
+                elif lower in ['label']:
+                    col_mapping[col] = 'label'
+                    
+            df = df.rename(columns=col_mapping)
+            
+            # Now verify standard columns exist
+            required_cols = ['account_id', 'counterparty', 'direction', 'amount', 'timestamp']
+            missing = [c for c in required_cols if c not in df.columns]
+            if missing:
+                if os.path.exists(temp_path):
+                    os.remove(temp_path)
+                return jsonify({
+                    'error': f'CSV is missing required columns: {", ".join(missing)}'
+                }), 400
+                
+            # If direction has Debit/Credit, map to out/in
+            if 'direction' in df.columns:
+                df['direction'] = df['direction'].apply(lambda x: 'out' if str(x).lower() in ['debit', 'out', 'outflow'] else 'in')
+
+            # Normalize to _acct and _cpty for further processing inside server.py
+            df['_acct'] = df['account_id']
+            df['_cpty'] = df['counterparty']
+                
+            # Overwrite the default synthetic_mule_transactions2.csv file
+            dest_path = os.path.join(BASE_DIR, "synthetic_mule_transactions2.csv")
+            backup_path = os.path.join(BASE_DIR, "synthetic_mule_transactions2.csv.bak")
+            
+            # Create a backup if not exists
+            if os.path.exists(dest_path) and not os.path.exists(backup_path):
+                import shutil
+                shutil.copyfile(dest_path, backup_path)
+                
+            # Overwrite
+            if os.path.exists(dest_path):
+                os.remove(dest_path)
+            os.rename(temp_path, dest_path)
+            
+            # Populate data_cache['engineered'] for Sankey diagram & force-graph
+            sankey_df = pd.DataFrame()
+            sankey_df['AccountID'] = df['_acct']
+            sankey_df['Amount'] = df['amount']
+            sankey_df['transaction_timestamp'] = df['timestamp']
+            sankey_df['TxnType'] = df['direction'].apply(lambda x: 'Debit' if str(x).lower() == 'out' else 'Credit')
+            
+            # Extract bank codes from account IDs
+            def get_bank_prefix(acct):
+                for p in ["AXIS", "BOM", "HDFC", "PNB", "SBI"]:
+                    if str(acct).upper().startswith(p):
+                        return p
+                return "OTHER"
+            
+            sankey_df['sender_bank_code'] = df['_acct'].apply(get_bank_prefix)
+            sankey_df['receiver_bank_code'] = df['_cpty'].apply(get_bank_prefix)
+            sankey_df['RiskCategory'] = df.get('label', pd.Series([None]*len(df))).apply(
+                lambda x: 'High' if str(x).lower() in ['mule', '1', 'high'] else 'Low'
+            )
+            
+            data_cache['engineered'] = sankey_df
+            
+            # Populate data_cache['bfs_paths'] for timeline transactions
+            bfs_df = df.copy()
+            bfs_df['src'] = df['_acct']
+            bfs_df['dst'] = df['_cpty']
+            bfs_df['last_tx_time'] = df['timestamp']
+            bfs_df['total_amount'] = df['amount']
+            data_cache['bfs_paths'] = bfs_df
+            
+            # Clear cached spiral results and graph cache
+            if 'latest' in spiral_cache:
+                del spiral_cache['latest']
+            if 'spiral_graph' in data_cache:
+                del data_cache['spiral_graph']
+            if 'spiral_df' in data_cache:
+                del data_cache['spiral_df']
+                
+            return jsonify({
+                'success': True,
+                'message': 'Transaction CSV successfully uploaded and integrated into detection pipeline!',
+                'columns_detected': list(df.columns),
+                'rows': len(df)
+            })
+            
+        except Exception as e:
+            if os.path.exists(temp_path):
+                os.remove(temp_path)
+            return jsonify({'error': f'Invalid CSV format: {str(e)}'}), 400
+            
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+
 @app.route('/api/spiral/run', methods=['POST'])
 def run_spiral():
     """Run the spiral tracking analysis and cache results."""
@@ -790,21 +984,37 @@ def run_spiral():
             sys.path.insert(0, spiral_dir)
 
         # Import spiral modules
+        import markov_checker
+        import graph_builder
+        import spiral_tracker
+        importlib.reload(markov_checker)
+        importlib.reload(graph_builder)
+        importlib.reload(spiral_tracker)
         from markov_checker import is_mule, get_seed_mules
         from graph_builder import load_transactions, build_directed_graph
         from spiral_tracker import bfs_spirals, compute_verdict
 
-        # Run spiral analysis
+        # Run spiral analysis with caching
+        if 'spiral_graph' in data_cache and 'spiral_df' in data_cache:
+            G = data_cache['spiral_graph']
+            df = data_cache['spiral_df']
+        else:
+            df = load_transactions()
+            G = build_directed_graph(df)
+            data_cache['spiral_graph'] = G
+            data_cache['spiral_df'] = df
         seed_mules = get_seed_mules()
-        df = load_transactions()
-        G = build_directed_graph(df)
 
         visited_global = set()
         results = []
         network_idx = 0
         skipped = 0
 
-        for seed in sorted(seed_mules):
+        # Filter, sort by out-degree, and limit to 200 for performance
+        active_seeds = [s for s in seed_mules if s in G]
+        sorted_seeds = sorted(active_seeds, key=lambda s: G.out_degree(s), reverse=True)[:200]
+
+        for seed in sorted_seeds:
             if seed in visited_global:
                 skipped += 1
                 continue
@@ -891,19 +1101,38 @@ def check_account_spiral(account_id):
             sys.path.insert(0, spiral_dir)
 
         # Import spiral modules
+        import markov_checker
+        import graph_builder
+        import spiral_tracker
+        importlib.reload(markov_checker)
+        importlib.reload(graph_builder)
+        importlib.reload(spiral_tracker)
         from markov_checker import is_mule, get_anomaly_score, get_threshold
         from graph_builder import load_transactions, build_directed_graph
         from spiral_tracker import bfs_spirals, compute_verdict
 
-        # Load G
-        df = load_transactions()
-        G = build_directed_graph(df)
+        # Load G with caching
+        if 'spiral_graph' in data_cache and 'spiral_df' in data_cache:
+            G = data_cache['spiral_graph']
+            df = data_cache['spiral_df']
+        else:
+            df = load_transactions()
+            G = build_directed_graph(df)
+            data_cache['spiral_graph'] = G
+            data_cache['spiral_df'] = df
+
+        # Load bank details
+        bank_details = None
+        is_bank_mule = False
+        if 'bank_accounts' in data_cache and account_id.upper() in data_cache['bank_accounts']:
+            bank_details = data_cache['bank_accounts'][account_id.upper()]
+            is_bank_mule = str(bank_details.get('riskcategory', '')).lower() in ['mule', 'high risk', 'critical']
 
         # Let's check if the account_id is in G
         if account_id not in G:
             anomaly_score = get_anomaly_score(account_id)
             threshold = get_threshold()
-            final_verdict = 'UNSAFE' if anomaly_score >= threshold else 'SAFE'
+            final_verdict = 'UNSAFE' if (anomaly_score >= threshold or is_bank_mule) else 'SAFE'
             
             if anomaly_score >= threshold:
                 val = 75.0 + ((anomaly_score - threshold) / max(1e-5, (1.0 - threshold))) * 24.9
@@ -923,12 +1152,13 @@ def check_account_spiral(account_id):
                 'account_id': account_id,
                 'in_graph': False,
                 'verdict': final_verdict,
-                'reason': f"No direct transaction connections in graph. Markov Anomaly Score: {anomaly_score:.4f}",
+                'reason': f"No direct transaction connections in graph. Markov Anomaly Score: {anomaly_score:.4f}" + (f" | Bank Risk Status: {bank_details.get('riskcategory')}" if bank_details else ""),
                 'anomaly_score': anomaly_score,
                 'threshold': threshold,
                 'accuracy': accuracy_percent,
                 'spirals': [],
-                'timeline': timeline_data
+                'timeline': timeline_data,
+                'bank_details': bank_details
             })
 
         # Run BFS starting from this account_id as the seed
@@ -942,7 +1172,7 @@ def check_account_spiral(account_id):
         anomaly_score = get_anomaly_score(account_id)
         threshold = get_threshold()
 
-        final_verdict = 'UNSAFE' if (verdict == 'MULE' or is_seed_mule or anomaly_score >= threshold) else 'SAFE'
+        final_verdict = 'UNSAFE' if (verdict == 'MULE' or is_seed_mule or anomaly_score >= threshold or is_bank_mule) else 'SAFE'
         
         # Serialize spirals
         serialized_spirals = []
@@ -972,12 +1202,13 @@ def check_account_spiral(account_id):
             'account_id': account_id,
             'in_graph': True,
             'verdict': final_verdict,
-            'reason': reason,
+            'reason': reason + (f" | Bank Risk Status: {bank_details.get('riskcategory')}" if bank_details else ""),
             'anomaly_score': anomaly_score,
             'threshold': threshold,
             'accuracy': accuracy_percent,
             'spirals': serialized_spirals,
-            'timeline': timeline_data
+            'timeline': timeline_data,
+            'bank_details': bank_details
         })
 
     except Exception as e:
@@ -1253,6 +1484,28 @@ def account_timeline(account_id):
     """Build a chronological risk timeline for an account."""
     try:
         timeline = []
+
+        # 0. Bank Account Profile Info from raw CSVs
+        if 'bank_accounts' in data_cache and account_id.upper() in data_cache['bank_accounts']:
+            bank_info = data_cache['bank_accounts'][account_id.upper()]
+            # Format display strings
+            cust_name = bank_info.get('name', 'Unknown')
+            risk_category = str(bank_info.get('riskcategory', 'Safe')).strip()
+            risk_score = bank_info.get('riskscore', 0)
+            balance = bank_info.get('balanceafter', 0.0)
+            phone = bank_info.get('phonenumber', 'N/A')
+            bank_name = bank_info.get('bank', 'Unknown Bank')
+            branch = bank_info.get('branchcode', 'N/A')
+            acct_type = bank_info.get('accounttype', 'N/A')
+
+            timeline.append({
+                'type': 'bank_profile',
+                'timestamp': None,
+                'title': f"Bank Profile Found ({bank_name} - {branch})",
+                'description': f"Customer: {cust_name} | Phone: {phone} | Type: {acct_type} | Balance: ₹{float(balance):,.2f}",
+                'data': bank_info,
+                'severity': 'critical' if risk_category.lower() in ['mule', 'high risk', 'critical'] else ('medium' if risk_category.lower() in ['medium', 'medium risk'] else 'low')
+            })
 
         # 1. Markov state info
         if 'markov' in data_cache:
@@ -2370,6 +2623,66 @@ def not_found(e):
 @app.errorhandler(500)
 def internal_error(e):
     return jsonify({'error': 'Internal server error'}), 500
+
+import urllib.request
+import urllib.error
+
+GROQ_MODELS = ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant', 'mixtral-8x7b-32768', 'gemma2-9b-it']
+
+def call_groq(messages, max_tokens=600, temperature=0.3):
+    if not GROQ_API_KEY:
+        return None, 'GROQ_API_KEY not configured'
+    last_error = None
+    for model in GROQ_MODELS:
+        payload = json.dumps({
+            'model': model,
+            'messages': messages,
+            'max_tokens': max_tokens,
+            'temperature': temperature
+        }).encode()
+        req = urllib.request.Request(
+            'https://api.groq.com/openai/v1/chat/completions',
+            data=payload,
+            headers={
+                'Authorization': f'Bearer {GROQ_API_KEY}',
+                'Content-Type': 'application/json',
+                'User-Agent': 'Mozilla/5.0',
+                'Accept': 'application/json',   
+            }
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                result = json.loads(resp.read())
+            return result['choices'][0]['message']['content'].strip(), None
+        except urllib.error.HTTPError as e:
+            last_error = f'HTTP {e.code}: {e.reason}'
+            if e.code == 429:
+                continue
+            return None, last_error
+        except Exception as e:
+            last_error = str(e)
+            return None, last_error
+    return None, f"All models failed. Last error: {last_error}"
+
+@app.route('/api/ai/chat', methods=['POST'])
+def ai_chat():
+    data = request.json or {}
+    messages = data.get('messages', [])
+    if not messages:
+        return jsonify({'error': 'No messages provided'}), 400
+    
+    # Prepend a system prompt if it's not there
+    if not any(m.get('role') == 'system' for m in messages):
+        messages.insert(0, {
+            'role': 'system', 
+            'content': 'You are DETECTRA AI, an advanced forensic cyber-intelligence agent specializing in uncovering money mule networks, structured layering, and RBI compliance anomalies. Explain architectures clearly, and analyze queries about money mules or verification results with precision and a professional, commanding tone. Keep answers concise but insightful.'
+        })
+
+    answer, error = call_groq(messages, max_tokens=1000)
+    if error:
+        return jsonify({'error': error}), 500
+    return jsonify({'answer': answer})
+
 
 
 if __name__ == '__main__':

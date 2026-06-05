@@ -19,15 +19,10 @@ function SectionHeader({ tag, title, highlight }) {
     );
 }
 
-const PRESETS = [
-    { id: 'A1522', label: 'Clean Profile (A1522)', type: 'safe' },
-    { id: 'A089', label: 'Suspicious Profile (A089)', type: 'warning' },
-    { id: 'A1058', label: 'Mule Seed Node (A1058)', type: 'unsafe' },
-    { id: 'A1151', label: 'Confirmed Mule Chain Node (A1151)', type: 'unsafe' },
-];
+// Presets have been removed as per user instruction.
 
 export default function SpiralTracker() {
-    const [activeTab, setActiveTab] = useState('lookup'); // 'lookup' or 'global'
+    const [activeTab, setActiveTab] = useState('lookup'); // 'lookup', 'global', or 'upload'
     
     // Lookup state
     const [searchId, setSearchId] = useState('');
@@ -43,7 +38,55 @@ export default function SpiralTracker() {
     const [error, setError] = useState('');
     const [loadingGlobal, setLoadingGlobal] = useState(false);
 
-    // Load global results if available
+    // Upload state
+    const [file, setFile] = useState(null);
+    const [uploading, setUploading] = useState(false);
+    const [uploadSuccess, setUploadSuccess] = useState(null);
+    const [uploadError, setUploadError] = useState('');
+
+    const handleFileChange = (e) => {
+        if (e.target.files && e.target.files[0]) {
+            setFile(e.target.files[0]);
+            setUploadSuccess(null);
+            setUploadError('');
+        }
+    };
+
+    const handleUpload = async (e) => {
+        e.preventDefault();
+        if (!file) return;
+
+        setUploading(true);
+        setUploadSuccess(null);
+        setUploadError('');
+
+        const formData = new FormData();
+        formData.append('file', file);
+
+        try {
+            const data = await spiralApi.upload(formData);
+            setUploadSuccess(data);
+            setFile(null);
+                
+                // Clear any single search details and global results
+                setSearchResult(null);
+                setResults(null);
+                setSummary(null);
+                
+                // Refresh global results in background
+                try {
+                    const fresh = await spiralApi.results();
+                    setResults(fresh.networks || []);
+                    setSummary(fresh.summary || null);
+                } catch(e) {}
+        } catch (err) {
+            setUploadError(err.message || 'Network error occurred during CSV upload.');
+        } finally {
+            setUploading(false);
+        }
+    };
+
+    // Load global results if available, and auto-verify active user's account
     useEffect(() => {
         setLoadingGlobal(true);
         spiralApi.results()
@@ -55,6 +98,18 @@ export default function SpiralTracker() {
             .catch(() => {
                 setLoadingGlobal(false);
             });
+
+        const saved = sessionStorage.getItem('verified_customer');
+        let initialTarget = 'AXIS9999';
+        if (saved) {
+            try {
+                const parsed = JSON.parse(saved);
+                if (parsed?.profile?.account_id) {
+                    initialTarget = parsed.profile.account_id;
+                }
+            } catch (e) {}
+        }
+        handleSearch(initialTarget);
     }, []);
 
     const handleSearch = async (accountId) => {
@@ -119,9 +174,18 @@ export default function SpiralTracker() {
                         <motion.div layoutId="activeTabUnderline" className="absolute bottom-0 left-0 right-0 h-[2px] bg-[#6FFAFF]" />
                     )}
                 </button>
+                <button
+                    onClick={() => setActiveTab('upload')}
+                    className={`pb-4 text-xs font-bold uppercase tracking-widest transition-all relative ${activeTab === 'upload' ? 'text-[#6FFAFF]' : 'text-gray-500 hover:text-white'}`}
+                >
+                    Upload Custom Dataset
+                    {activeTab === 'upload' && (
+                        <motion.div layoutId="activeTabUnderline" className="absolute bottom-0 left-0 right-0 h-[2px] bg-[#6FFAFF]" />
+                    )}
+                </button>
             </div>
 
-            {activeTab === 'lookup' ? (
+            {activeTab === 'lookup' && (
                 /* TAB 1: SINGLE ACCOUNT FORENSIC LOOKUP & TIMELINE */
                 <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
                     {/* Left sidebar: Presets and Input */}
@@ -152,25 +216,51 @@ export default function SpiralTracker() {
                             </div>
                         </div>
 
-                        {/* Presets */}
+                        {/* Session Target */}
+                        {sessionStorage.getItem('verified_customer') && (
+                            <div className="glass-panel p-5 rounded-2xl border border-white/10 bg-white/[0.02]">
+                                <h3 className="text-[10px] font-bold uppercase tracking-widest text-gray-500 mb-3">Verification Target</h3>
+                                <button
+                                    onClick={() => {
+                                        try {
+                                            const saved = JSON.parse(sessionStorage.getItem('verified_customer'));
+                                            if (saved?.profile?.account_id) {
+                                                handleSearch(saved.profile.account_id);
+                                            }
+                                        } catch (e) {}
+                                    }}
+                                    className="w-full text-left p-3 rounded-xl border border-[#6FFAFF]/20 bg-[#6FFAFF]/5 hover:bg-[#6FFAFF]/10 transition-all flex items-center justify-between"
+                                >
+                                    <span className="text-xs text-white font-mono font-bold">
+                                        {JSON.parse(sessionStorage.getItem('verified_customer'))?.profile?.name}
+                                    </span>
+                                    <span className="text-[8px] px-2 py-0.5 rounded-full border border-yellow-500/30 text-yellow-400 font-bold uppercase tracking-wide">
+                                        Verify Me
+                                    </span>
+                                </button>
+                            </div>
+                        )}
+                        {/* Sample Test Accounts */}
                         <div className="glass-panel p-5 rounded-2xl border border-white/10 bg-white/[0.02]">
-                            <h3 className="text-[10px] font-bold uppercase tracking-widest text-gray-500 mb-3">Verification Targets</h3>
+                            <h3 className="text-[10px] font-bold uppercase tracking-widest text-gray-500 mb-3">Demo Seed Accounts</h3>
                             <div className="space-y-2">
-                                {PRESETS.map((preset) => (
+                                {[
+                                    { id: 'AXIS9999', name: 'Entity A (Custom)' },
+                                    { id: 'SBI1002', name: 'Entity B (Custom)' },
+                                    { id: 'A4475', name: 'Entity C (Engineered)' },
+                                    { id: 'A4728', name: 'Entity D (Engineered)' }
+                                ].map((preset, idx) => (
                                     <button
-                                        key={preset.id}
+                                        key={idx}
                                         onClick={() => handleSearch(preset.id)}
-                                        className="w-full text-left p-3 rounded-xl border border-white/5 hover:border-[#6FFAFF]/30 bg-black/20 hover:bg-black/40 transition-all flex items-center justify-between"
+                                        className="w-full text-left p-3 rounded-xl border border-white/5 bg-white/5 hover:bg-white/10 transition-all flex items-center justify-between"
                                     >
-                                        <span className="text-xs text-white font-mono">{preset.id}</span>
-                                        <span className={`text-[8px] px-2 py-0.5 rounded-full border font-bold uppercase tracking-wide ${
-                                            preset.type === 'safe'
-                                                ? 'bg-green-500/15 text-green-400 border-green-500/30'
-                                                : preset.type === 'warning'
-                                                ? 'bg-yellow-500/15 text-yellow-400 border-yellow-500/30'
-                                                : 'bg-red-500/15 text-red-400 border-red-500/30'
-                                        }`}>
-                                            {preset.type}
+                                        <div>
+                                            <div className="text-xs text-white font-mono font-bold">{preset.id}</div>
+                                            <div className="text-[9px] text-gray-500">{preset.name}</div>
+                                        </div>
+                                        <span className="text-[8px] px-2 py-0.5 rounded-full border border-gray-500/30 text-gray-400 font-bold uppercase tracking-wide">
+                                            Test
                                         </span>
                                     </button>
                                 ))}
@@ -292,6 +382,42 @@ export default function SpiralTracker() {
                                         </div>
                                     </div>
 
+                                    {/* Bank Account Details */}
+                                    {searchResult.bank_details && (
+                                        <div className="glass-panel p-5 rounded-2xl border border-white/10 bg-white/[0.02] shadow-xl grid grid-cols-2 md:grid-cols-5 gap-4">
+                                            <div>
+                                                <div className="text-[9px] uppercase tracking-wider text-gray-500 mb-0.5 font-[Inter]">Customer Name</div>
+                                                <div className="text-xs font-bold text-white font-[Inter]">{searchResult.bank_details.name || 'N/A'}</div>
+                                            </div>
+                                            <div>
+                                                <div className="text-[9px] uppercase tracking-wider text-gray-500 mb-0.5 font-[Inter]">Bank / Branch</div>
+                                                <div className="text-xs font-bold text-white font-[Inter]">{searchResult.bank_details.bank || 'N/A'} - {searchResult.bank_details.branchcode || 'N/A'}</div>
+                                            </div>
+                                            <div>
+                                                <div className="text-[9px] uppercase tracking-wider text-gray-500 mb-0.5 font-[Inter]">Account / Phone</div>
+                                                <div className="text-xs font-bold text-white font-[Inter]">{searchResult.bank_details.accounttype || 'N/A'} / {searchResult.bank_details.phonenumber || 'N/A'}</div>
+                                            </div>
+                                            <div>
+                                                <div className="text-[9px] uppercase tracking-wider text-gray-500 mb-0.5 font-[Inter]">Account Balance</div>
+                                                <div className="text-xs font-bold text-[#6FFAFF] font-[Inter]">₹{parseFloat(searchResult.bank_details.balanceafter || 0).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}</div>
+                                            </div>
+                                            <div>
+                                                <div className="text-[9px] uppercase tracking-wider text-gray-500 mb-0.5 font-[Inter]">Bank Risk Profile</div>
+                                                <div className="flex items-center gap-1.5 mt-0.5">
+                                                    <span className={`text-[9px] px-2 py-0.5 rounded-full border font-bold uppercase tracking-wider font-[Inter] ${
+                                                        searchResult.bank_details.riskcategory?.toLowerCase().includes('mule') || searchResult.bank_details.riskcategory?.toLowerCase().includes('high')
+                                                            ? 'bg-red-500/20 text-red-400 border-red-500/30'
+                                                            : searchResult.bank_details.riskcategory?.toLowerCase().includes('medium')
+                                                            ? 'bg-yellow-500/20 text-yellow-400 border-yellow-500/30'
+                                                            : 'bg-green-500/20 text-green-400 border-green-500/30'
+                                                    }`}>
+                                                        {searchResult.bank_details.riskcategory || 'SAFE'}
+                                                    </span>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    )}
+
                                     {/* Core Forensic Data Split: Spiral Graph vs Timeline */}
                                     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
                                         
@@ -410,7 +536,9 @@ export default function SpiralTracker() {
                         </AnimatePresence>
                     </div>
                 </div>
-            ) : (
+            )}
+
+            {activeTab === 'global' && (
                 /* TAB 2: GLOBAL PIPELINE OVERVIEW */
                 <div className="space-y-6">
                     {/* Run button */}
@@ -587,6 +715,196 @@ export default function SpiralTracker() {
                         </div>
                     )}
                 </div>
+            )}
+
+            {activeTab === 'upload' && (
+                <motion.div
+                    initial={{ opacity: 0, y: 15 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    className="grid grid-cols-1 lg:grid-cols-3 gap-8"
+                >
+                    {/* Left 2 Cols: Drag & Drop Upload Zone */}
+                    <div className="lg:col-span-2 space-y-6">
+                        <div className="glass-panel p-8 rounded-2xl border border-white/10 bg-white/[0.02] shadow-xl text-center">
+                            <h3 className="text-sm font-bold uppercase tracking-wider text-[#6FFAFF] mb-6 font-[Rajdhani]">Upload Custom Dataset</h3>
+                            
+                            <form onSubmit={handleUpload} className="space-y-6">
+                                <div className="border-2 border-dashed border-white/10 hover:border-[#6FFAFF]/30 rounded-2xl p-10 bg-black/30 hover:bg-black/50 transition-all flex flex-col items-center justify-center cursor-pointer relative">
+                                    <input 
+                                        type="file" 
+                                        accept=".csv" 
+                                        onChange={handleFileChange}
+                                        className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                                        id="csv-file-input"
+                                    />
+                                    <div className="w-12 h-12 rounded-full bg-[#6FFAFF]/10 flex items-center justify-center mb-4">
+                                        <svg className="w-6 h-6 text-[#6FFAFF]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+                                        </svg>
+                                    </div>
+                                    <p className="text-xs text-white font-medium mb-1">
+                                        {file ? file.name : 'Select or drag and drop transaction CSV file'}
+                                    </p>
+                                    <p className="text-[10px] text-gray-500">
+                                        {file ? `${(file.size / 1024).toFixed(1)} KB` : 'Maximum file size: 50MB'}
+                                    </p>
+                                </div>
+
+                                {uploadError && (
+                                    <div className="p-4 rounded-xl border border-red-500/30 bg-red-500/10 text-left">
+                                        <p className="text-red-400 text-xs font-mono">⚠ Upload Error: {uploadError}</p>
+                                    </div>
+                                )}
+
+                                {uploadSuccess && (
+                                    <div className="p-4 rounded-xl border border-green-500/30 bg-green-500/10 text-left space-y-2">
+                                        <p className="text-green-400 text-xs font-bold font-mono">✓ Success: {uploadSuccess.message}</p>
+                                        <div className="grid grid-cols-2 gap-2 pt-1 border-t border-green-500/10 text-[9px] text-gray-400 font-mono">
+                                            <div>Rows Ingested: {uploadSuccess.rows}</div>
+                                            <div>Columns Detected: {uploadSuccess.columns_detected?.join(', ')}</div>
+                                        </div>
+                                    </div>
+                                )}
+
+                                <button
+                                    type="submit"
+                                    disabled={uploading || !file}
+                                    className="px-8 py-3 rounded-xl bg-[#6FFAFF]/15 hover:bg-[#6FFAFF] border border-[#6FFAFF]/30 text-[#6FFAFF] hover:text-black font-bold text-xs uppercase tracking-widest transition-all disabled:opacity-30 disabled:cursor-not-allowed"
+                                >
+                                    {uploading ? 'Processing & Analyzing...' : 'Upload & Integrate'}
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+
+                    {/* Right 1 Col: Data Schema Requirements */}
+                    <div className="lg:col-span-1 space-y-6">
+                        <div className="glass-panel p-6 rounded-2xl border border-white/10 bg-white/[0.02] space-y-5">
+                            <div>
+                                <h4 className="text-[10px] font-bold uppercase tracking-widest text-[#6FFAFF] mb-2 font-[Rajdhani]">Required CSV Schema</h4>
+                                <p className="text-[11px] text-gray-400 leading-relaxed font-[Inter]">
+                                    The Spiral Tracking analysis pipeline supports two primary transactional data schemas. Ensure your CSV headers match either of the structures below:
+                                </p>
+                            </div>
+
+                            <div className="space-y-4 pt-2 border-t border-white/5 font-[Inter]">
+                                <div>
+                                    <div className="text-[9px] font-bold uppercase tracking-wider text-gray-300 font-mono mb-1.5">Format A: sender/receiver</div>
+                                    <table className="w-full text-[9px] font-mono text-gray-500 border border-white/5 rounded-lg overflow-hidden">
+                                        <thead>
+                                            <tr className="bg-white/5 text-gray-300">
+                                                <th className="px-2 py-1 text-left border-b border-white/5">Column</th>
+                                                <th className="px-2 py-1 text-left border-b border-white/5">Sample</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            <tr>
+                                                <td className="px-2 py-1 border-b border-white/5 text-white">sender</td>
+                                                <td className="px-2 py-1 border-b border-white/5">AXIS1001</td>
+                                            </tr>
+                                            <tr>
+                                                <td className="px-2 py-1 border-b border-white/5 text-white">receiver</td>
+                                                <td className="px-2 py-1 border-b border-white/5">SBI2002</td>
+                                            </tr>
+                                            <tr>
+                                                <td className="px-2 py-1 border-b border-white/5 text-white">direction</td>
+                                                <td className="px-2 py-1 border-b border-white/5">out / in</td>
+                                            </tr>
+                                            <tr>
+                                                <td className="px-2 py-1 border-b border-white/5 text-white">amount</td>
+                                                <td className="px-2 py-1 border-b border-white/5">12500.50</td>
+                                            </tr>
+                                            <tr>
+                                                <td className="px-2 py-1 border-b border-white/5 text-white">timestamp</td>
+                                                <td className="px-2 py-1 border-b border-white/5">2026-06-04 14:00</td>
+                                            </tr>
+                                            <tr>
+                                                <td className="px-2 py-1 text-white">label</td>
+                                                <td className="px-2 py-1">mule / normal</td>
+                                            </tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+
+                                <div className="pt-2 border-t border-white/5">
+                                    <div className="text-[9px] font-bold uppercase tracking-wider text-gray-300 font-mono mb-1.5">Format B: account_id/counterparty</div>
+                                    <table className="w-full text-[9px] font-mono text-gray-500 border border-white/5 rounded-lg overflow-hidden font-[Inter]">
+                                        <thead>
+                                            <tr className="bg-white/5 text-gray-300">
+                                                <th className="px-2 py-1 text-left border-b border-white/5">Column</th>
+                                                <th className="px-2 py-1 text-left border-b border-white/5">Sample</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            <tr>
+                                                <td className="px-2 py-1 border-b border-white/5 text-white">account_id</td>
+                                                <td className="px-2 py-1 border-b border-white/5">AXIS1001</td>
+                                            </tr>
+                                            <tr>
+                                                <td className="px-2 py-1 border-b border-white/5 text-white">counterparty</td>
+                                                <td className="px-2 py-1 border-b border-white/5">SBI2002</td>
+                                            </tr>
+                                            <tr>
+                                                <td className="px-2 py-1 border-b border-white/5 text-white">direction</td>
+                                                <td className="px-2 py-1 border-b border-white/5">out / in</td>
+                                            </tr>
+                                            <tr>
+                                                <td className="px-2 py-1 border-b border-white/5 text-white">amount</td>
+                                                <td className="px-2 py-1 border-b border-white/5">12500.50</td>
+                                            </tr>
+                                            <tr>
+                                                <td className="px-2 py-1 border-b border-white/5 text-white">timestamp</td>
+                                                <td className="px-2 py-1 border-b border-white/5">2026-06-04 14:00</td>
+                                            </tr>
+                                            <tr>
+                                                <td className="px-2 py-1 text-white">label</td>
+                                                <td className="px-2 py-1">mule / normal</td>
+                                            </tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+
+                                <div className="pt-2 border-t border-white/5">
+                                    <div className="text-[9px] font-bold uppercase tracking-wider text-gray-300 font-mono mb-1.5">Format C: AccountID/CounterpartyAccount (Engineered)</div>
+                                    <table className="w-full text-[9px] font-mono text-gray-500 border border-white/5 rounded-lg overflow-hidden font-[Inter]">
+                                        <thead>
+                                            <tr className="bg-white/5 text-gray-300">
+                                                <th className="px-2 py-1 text-left border-b border-white/5">Column</th>
+                                                <th className="px-2 py-1 text-left border-b border-white/5">Sample</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            <tr>
+                                                <td className="px-2 py-1 border-b border-white/5 text-white">AccountID</td>
+                                                <td className="px-2 py-1 border-b border-white/5">AXIS97100717</td>
+                                            </tr>
+                                            <tr>
+                                                <td className="px-2 py-1 border-b border-white/5 text-white">CounterpartyAccount</td>
+                                                <td className="px-2 py-1 border-b border-white/5">SBI34704504</td>
+                                            </tr>
+                                            <tr>
+                                                <td className="px-2 py-1 border-b border-white/5 text-white">TxnType</td>
+                                                <td className="px-2 py-1 border-b border-white/5">Debit / Credit</td>
+                                            </tr>
+                                            <tr>
+                                                <td className="px-2 py-1 border-b border-white/5 text-white">Amount</td>
+                                                <td className="px-2 py-1 border-b border-white/5">50000.00</td>
+                                            </tr>
+                                            <tr>
+                                                <td className="px-2 py-1 border-b border-white/5 text-white">transaction_timestamp</td>
+                                                <td className="px-2 py-1 border-b border-white/5">2026-06-04 15:30</td>
+                                            </tr>
+                                            <tr>
+                                                <td className="px-2 py-1 text-white">Label</td>
+                                                <td className="px-2 py-1">1 / 0</td>
+                                            </tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </motion.div>
             )}
         </div>
     );
