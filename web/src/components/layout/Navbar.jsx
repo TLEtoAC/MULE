@@ -28,6 +28,12 @@ export default function Navbar() {
                 {/* Action */}
                 <div className="hidden md:flex gap-3">
                     <button
+                        onClick={() => window.location.hash = '#spiral'}
+                        className="px-5 py-2 bg-[#6FFAFF]/10 border border-[#6FFAFF]/30 rounded-full text-[#6FFAFF] text-[10px] font-bold uppercase tracking-widest hover:bg-[#6FFAFF] hover:text-black transition-all cursor-pointer"
+                    >
+                        Spiral Verify
+                    </button>
+                    <button
                         onClick={() => window.location.hash = '#analysis'}
                         className="px-5 py-2 bg-[#6FFAFF]/10 border border-[#6FFAFF]/30 rounded-full text-[#6FFAFF] text-[10px] font-bold uppercase tracking-widest hover:bg-[#6FFAFF] hover:text-black transition-all cursor-pointer"
                     >

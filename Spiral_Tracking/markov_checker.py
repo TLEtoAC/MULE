@@ -36,7 +36,7 @@ _threshold = None
 
 
 def _load():
-    """Load Markov results and compute threshold (once)."""
+    """Load Markov results and compute mules (once)."""
     global _markov_df, _mule_set, _threshold
 
     if _markov_df is not None:
@@ -50,23 +50,26 @@ def _load():
 
     _markov_df = pd.read_csv(MARKOV_CSV)
 
-    # Ensure anomaly_score column exists
-    if "anomaly_score" not in _markov_df.columns:
-        if "pi_S1" in _markov_df.columns:
-            _markov_df["anomaly_score"] = 1 - _markov_df["pi_S1"]
-        else:
-            raise ValueError(
-                "markov_steady_states.csv must have 'anomaly_score' or 'pi_S1'."
-            )
-
-    _threshold = _markov_df["anomaly_score"].quantile(MULE_PERCENTILE)
-    _mule_set = set(
-        _markov_df[_markov_df["anomaly_score"] >= _threshold]["account_id"]
-    )
+    if "predicted_mule" in _markov_df.columns:
+        _mule_set = set(
+            _markov_df[_markov_df["predicted_mule"] == 1]["account_id"]
+        )
+    else:
+        # Fallback for older CSV format
+        if "anomaly_score" not in _markov_df.columns:
+            if "pi_S1" in _markov_df.columns:
+                _markov_df["anomaly_score"] = 1 - _markov_df["pi_S1"]
+            else:
+                raise ValueError(
+                    "markov_steady_states.csv must have 'predicted_mule', 'anomaly_score', or 'pi_S1'."
+                )
+        _threshold = _markov_df["anomaly_score"].quantile(MULE_PERCENTILE)
+        _mule_set = set(
+            _markov_df[_markov_df["anomaly_score"] >= _threshold]["account_id"]
+        )
 
     print(f"  [MarkovChecker] Loaded {len(_markov_df)} accounts from '{MARKOV_CSV}'")
-    print(f"  [MarkovChecker] Threshold ({MULE_PERCENTILE*100:.0f}th pct): {_threshold:.6f}")
-    print(f"  [MarkovChecker] Mule seeds: {len(_mule_set)}")
+    print(f"  [MarkovChecker] Mule seeds identified: {len(_mule_set)}")
 
 
 # -------------------------------------------------------

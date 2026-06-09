@@ -12,6 +12,7 @@ import ErrorBoundary from './features/transaction-analysis/components/ErrorBound
 
 const TransactionAnalysis = React.lazy(() => import('./features/transaction-analysis/components/TransactionAnalysis'));
 const SARInvestigation = React.lazy(() => import('./features/sar/SARInvestigation'));
+const SpiralVerification = React.lazy(() => import('./features/spiral/SpiralVerification'));
 
 function App() {
   const [authenticated, setAuthenticated] = React.useState(false);
@@ -81,6 +82,14 @@ function App() {
               <Suspense fallback={<div className="h-screen w-full flex items-center justify-center text-[#6FFAFF]">LOADING SAR ENGINE...</div>}>
                 <ErrorBoundary>
                   <SARInvestigation />
+                </ErrorBoundary>
+              </Suspense>
+            )}
+
+            {currentPage === 'spiral' && (
+              <Suspense fallback={<div className="h-screen w-full flex items-center justify-center text-[#6FFAFF]">LOADING SPIRAL VERIFICATION...</div>}>
+                <ErrorBoundary>
+                  <SpiralVerification />
                 </ErrorBoundary>
               </Suspense>
             )}

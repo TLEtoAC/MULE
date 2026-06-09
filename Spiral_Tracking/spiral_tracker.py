@@ -49,9 +49,9 @@ MARKOV_CSV = os.path.join(_PROJECT_ROOT, "markov_steady_states.csv")
 # -------------------------------------------------------
 # CONFIGURATION
 # -------------------------------------------------------
-MAX_BFS_DEPTH = 6  # Maximum spiral depth (layers) from seed
+#MAX_BFS_DEPTH = 6  # Maximum spiral depth (layers) from seed
 
-
+#no need to set max depth, the visited vector will terminate the loop.
 # -------------------------------------------------------
 # CORE: BFS SPIRAL TRAVERSAL
 # -------------------------------------------------------
@@ -233,23 +233,29 @@ def print_network_result(seed_node, verdict, reason, spiral_details, network_idx
 # -------------------------------------------------------
 def load_ground_truth() -> dict:
     """
-    Load ground-truth labels from markov_steady_states.csv.
-
-    Supports both label formats:
-        - String labels: 'mule' / 'normal'
-        - Integer labels: 1 (mule) / 0 (normal)
+    Load ground-truth labels from the actual transactions CSV.
 
     Returns
     -------
     dict
         {account_id: True (mule) / False (normal)}
     """
-    mdf = pd.read_csv(MARKOV_CSV)
-    gt = {}
-    for _, row in mdf.iterrows():
-        label = row["label"]
-        # Handle both string ('mule') and integer (1) label formats
-        gt[row["account_id"]] = (label == "mule" or label == 1)
+    import graph_builder
+    tx_csv = getattr(graph_builder, 'TRANSACTIONS_CSV', None)
+    if tx_csv is None or not os.path.exists(tx_csv):
+        tx_csv = os.path.join(_PROJECT_ROOT, "synthetic_mule_transactions_d2.csv")
+        
+    df = pd.read_csv(tx_csv)
+    
+    if df['label'].dtype == object:
+        mule_mask = (df['label'] == 'mule')
+    else:
+        mule_mask = (df['label'] == 1)
+        
+    df['is_mule'] = mule_mask
+    # Group by account_id and check if any transaction was flagged
+    gt_series = df.groupby('account_id')['is_mule'].any()
+    gt = gt_series.to_dict()
     return gt
 
 
@@ -402,51 +408,76 @@ def evaluate_accuracy(results, ground_truth):
     print(f"  {'Actually: MULE':>22}   {net_fn:^12}    {net_tp:^12}")
 
     # ──────────────────────────────────────────────────────
-    # 3. PER-NETWORK DETAIL TABLE
+    # 3. SPIRAL VERDICT vs Ground Truth (per-account)
     # ──────────────────────────────────────────────────────
-    print(f"\n  ┌─────────────────────────────────────────────────────────────┐")
-    print(f"  │  3. PER-NETWORK DETAIL TABLE                               │")
-    print(f"  └─────────────────────────────────────────────────────────────┘")
-
-    print(f"\n  {'#':>4} {'Seed':<16} {'Nodes':>5} {'Mules':>5} {'Mule%':>7} {'Actual':>10} {'Verdict':>10} {'Result':>8}")
-    print(f"  {'─'*70}")
-
-    for nd in network_details:
-        actual_label = "MULE" if nd["actually_mule"] else "CLEAN"
-        print(f"  {nd['idx']:>4} {nd['seed']:<16} {nd['total_nodes']:>5} "
-              f"{nd['actual_mules']:>5} {nd['mule_ratio']:>6.1%} "
-              f"{actual_label:>10} {nd['verdict']:>10} {nd['match']:>8}")
-
-    # ──────────────────────────────────────────────────────
-    # 4. PER-SPIRAL GROUND-TRUTH BREAKDOWN
-    # ──────────────────────────────────────────────────────
-    print(f"\n  ┌─────────────────────────────────────────────────────────────┐")
-    print(f"  │  4. PER-SPIRAL GROUND-TRUTH BREAKDOWN                     │")
-    print(f"  │     (actual mule concentration at each BFS depth)         │")
-    print(f"  └─────────────────────────────────────────────────────────────┘")
-
+    acc_tp = acc_fp = acc_fn = acc_tn = 0
+    classified_accounts = set()
+    
     for r in results:
-        print(f"\n  Network #{r['network_idx']} (Seed: {r['seed']}, Verdict: {r['verdict']})")
-        print(f"  {'Spiral':<10} {'Nodes':>7} {'Actual Mule':>13} {'Actual Clean':>14} {'Mule %':>8} {'Markov Correct':>16}")
-        print(f"  {'─'*70}")
+        verdict_is_mule = (r["verdict"] == "MULE")
+        for _, _, node_checks in r["spiral_details"]:
+            for acct, _ in node_checks:
+                if acct in classified_accounts:
+                    continue
+                classified_accounts.add(acct)
+                
+                actual_mule = ground_truth.get(acct, False)
+                if verdict_is_mule and actual_mule:
+                    acc_tp += 1
+                elif verdict_is_mule and not actual_mule:
+                    acc_fp += 1
+                elif not verdict_is_mule and actual_mule:
+                    acc_fn += 1
+                else:
+                    acc_tn += 1
 
-        for depth, has_mule, node_checks in r["spiral_details"]:
-            total_in_spiral = len(node_checks)
-            actual_mules = sum(1 for acc, _ in node_checks if ground_truth.get(acc, False))
-            actual_clean = total_in_spiral - actual_mules
-            mule_pct = (actual_mules / total_in_spiral * 100) if total_in_spiral else 0
+    # Include accounts not covered by any network (implicitly NORMAL)
+    for acct, actual_mule in ground_truth.items():
+        if acct not in classified_accounts:
+            if actual_mule:
+                acc_fn += 1  # Missed mule
+            else:
+                acc_tn += 1  # Correctly ignored normal
 
-            # How many Markov predictions match ground truth in this spiral
-            markov_correct = sum(
-                1 for acc, markov_flag in node_checks
-                if markov_flag == ground_truth.get(acc, False)
-            )
-            markov_spiral_acc = (markov_correct / total_in_spiral * 100) if total_in_spiral else 0
+    total_acc = acc_tp + acc_fp + acc_fn + acc_tn
+    spiral_acc = (acc_tp + acc_tn) / total_acc if total_acc else 0
+    spiral_prec = acc_tp / (acc_tp + acc_fp) if (acc_tp + acc_fp) else 0
+    spiral_rec = acc_tp / (acc_tp + acc_fn) if (acc_tp + acc_fn) else 0
+    spiral_f1 = (2 * spiral_prec * spiral_rec / (spiral_prec + spiral_rec)
+                 if (spiral_prec + spiral_rec) else 0)
 
-            print(f"  Spiral {depth:<3} {total_in_spiral:>7} {actual_mules:>13} {actual_clean:>14} {mule_pct:>7.1f}% {markov_spiral_acc:>14.1f}%")
+    print(f"\n  ┌─────────────────────────────────────────────────────────────┐")
+    print(f"  │  3. SPIRAL VERDICT vs Ground Truth (per-account)           │")
+    print(f"  ├─────────────────────────────────────────────────────────────┤")
+    print(f"  │  Total accounts  : {total_acc:>6}                                │")
+    print(f"  │  TP (MULE→MULE)  : {acc_tp:>6}     FP (CLEAN→MULE)  : {acc_fp:>6}  │")
+    print(f"  │  FN (MULE→CLEAN) : {acc_fn:>6}     TN (CLEAN→CLEAN) : {acc_tn:>6}  │")
+    print(f"  │                                                           │")
+    print(f"  │  Accuracy        : {spiral_acc:.4f}                              │")
+    print(f"  │  Precision       : {spiral_prec:.4f}                              │")
+    print(f"  │  Recall          : {spiral_rec:.4f}                              │")
+    print(f"  │  F1 Score        : {spiral_f1:.4f}                              │")
+    print(f"  └─────────────────────────────────────────────────────────────┘")
+    
+    print(f"\n  Confusion Matrix (Spiral Account-wise):")
+    print(f"  {'':>20} Pred: Normal   Pred: Mule")
+    print(f"  {'Actual: Normal':>20}   {acc_tn:^10}     {acc_fp:^10}")
+    print(f"  {'Actual: Mule':>20}   {acc_fn:^10}     {acc_tp:^10}")
 
     print()
     print("=" * 70)
+
+    # ──────────────────────────────────────────────────────
+    # 5. OVERALL SUMMARY AT END (To avoid scrolling)
+    # ──────────────────────────────────────────────────────
+    print(f"\n  ┌─────────────────────────────────────────────────────────────┐")
+    print(f"  │  5. OVERALL ACCURACY SUMMARY                                │")
+    print(f"  ├─────────────────────────────────────────────────────────────┤")
+    print(f"  │  Markov Account Accuracy : {markov_acc:.4f}                              │")
+    print(f"  │  Spiral Network Accuracy : {net_acc:.4f}                              │")
+    print(f"  │  Spiral Account Accuracy : {spiral_acc:.4f}                              │")
+    print(f"  └─────────────────────────────────────────────────────────────┘")
+    print()
 
 
 # -------------------------------------------------------
@@ -472,7 +503,7 @@ def run_spiral_tracking():
     G = build_directed_graph(df)
 
     # ── Step 3: Run BFS spiral traversal for each seed ──
-    print(f"\n[3/5] Running BFS spiral traversal (max depth={MAX_BFS_DEPTH}) ...")
+    print(f"\n[3/5] Running BFS spiral traversal ...")
     visited_global = set()
     results = []
     network_idx = 0
@@ -516,11 +547,7 @@ def run_spiral_tracking():
     clean_networks = 0
 
     for r in results:
-        v = print_network_result(
-            r["seed"], r["verdict"], r["reason"],
-            r["spiral_details"], r["network_idx"]
-        )
-        if v == "MULE":
+        if r["verdict"] == "MULE":
             mule_networks += 1
         else:
             clean_networks += 1
