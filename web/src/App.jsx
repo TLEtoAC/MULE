@@ -18,7 +18,7 @@ function App() {
   const [authenticated, setAuthenticated] = React.useState(false);
   const [loading, setLoading] = React.useState(true);
   const [currentPage, setCurrentPage] = React.useState('home');
-  const { initAudio, playClick, playHover } = useAudioSystem();
+  // const { initAudio, playClick, playHover } = useAudioSystem();
 
   // Listen for hash changes
   React.useEffect(() => {

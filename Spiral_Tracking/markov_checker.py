@@ -50,19 +50,24 @@ def _load():
 
     _markov_df = pd.read_csv(MARKOV_CSV)
 
+    # ── Normalise to a unified 'anomaly_score' column (float 0-1) ──
+    # Priority: anomaly_score > mule_probability > derived from pi_S1
+    if "anomaly_score" not in _markov_df.columns:
+        if "mule_probability" in _markov_df.columns:
+            _markov_df["anomaly_score"] = _markov_df["mule_probability"]
+        elif "pi_S1" in _markov_df.columns:
+            _markov_df["anomaly_score"] = 1 - _markov_df["pi_S1"]
+        else:
+            raise ValueError(
+                "markov_steady_states.csv must have 'anomaly_score', "
+                "'mule_probability', or 'pi_S1'."
+            )
+
     if "predicted_mule" in _markov_df.columns:
         _mule_set = set(
             _markov_df[_markov_df["predicted_mule"] == 1]["account_id"]
         )
     else:
-        # Fallback for older CSV format
-        if "anomaly_score" not in _markov_df.columns:
-            if "pi_S1" in _markov_df.columns:
-                _markov_df["anomaly_score"] = 1 - _markov_df["pi_S1"]
-            else:
-                raise ValueError(
-                    "markov_steady_states.csv must have 'predicted_mule', 'anomaly_score', or 'pi_S1'."
-                )
         _threshold = _markov_df["anomaly_score"].quantile(MULE_PERCENTILE)
         _mule_set = set(
             _markov_df[_markov_df["anomaly_score"] >= _threshold]["account_id"]
