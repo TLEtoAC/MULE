@@ -602,7 +602,7 @@ from collections import deque
 # -------------------------------------------------------
 # CONFIGURATION
 # -------------------------------------------------------
-TRANSACTIONS_CSV   = "synthetic_mule_transactions_d2.csv"
+TRANSACTIONS_CSV   = "latest_dataset.csv"
 MARKOV_OUTPUT_CSV  = "markov_steady_states.csv"
 PATHS_OUTPUT_CSV   = "bfs_transaction_paths.csv"
 SUMMARY_OUTPUT_CSV = "bfs_chain_summary.csv"
@@ -642,7 +642,7 @@ def load_data():
     if "label" not in markov_df.columns:
         raise ValueError("markov_steady_states.csv must have a 'label' column (mule/normal).")
 
-    markov_df["actual_mule"] = (markov_df["label"] == "mule").astype(int)
+    markov_df["actual_mule"] = (markov_df["label"] == 1).astype(int)
 
     print(f"      {len(markov_df)} account records loaded")
     print(f"      Ground-truth mules : {markov_df['actual_mule'].sum()}")

@@ -1203,7 +1203,7 @@ warnings.filterwarnings("ignore")
 # -------------------------------------------------------
 # CONFIGURATION
 # -------------------------------------------------------
-INPUT_CSV             = "synthetic_mule_transactions_d2.csv"
+INPUT_CSV             = "latest_dataset.csv"
 OUTPUT_CSV            = "markov_steady_states.csv"
 MODEL_PATH            = "mule_markov_model.pkl"
 STATES                = ["S1", "S2", "S3", "S4", "S5"]
@@ -1709,9 +1709,10 @@ def search_best_percentile(weekly: pd.DataFrame, beh_df: pd.DataFrame,
 
 
 # -------------------------------------------------------
-# 11. FIND F1-OPTIMAL THRESHOLD
+# 11. FIND OPTIMAL THRESHOLD  (F1 or F2)
 # -------------------------------------------------------
 def find_optimal_threshold(y_true: np.ndarray, probs: np.ndarray) -> tuple:
+    """Sweep thresholds 0.01→0.99 and return the one maximising F1."""
     best_f1     = -1
     best_thresh = 0.5
 
@@ -1725,6 +1726,37 @@ def find_optimal_threshold(y_true: np.ndarray, probs: np.ndarray) -> tuple:
             best_thresh = t
 
     return round(best_thresh, 2), round(best_f1, 4)
+
+
+def find_optimal_threshold_f2(y_true: np.ndarray, probs: np.ndarray,
+                               beta: float = 2.0) -> tuple:
+    """
+    Sweep thresholds 0.01→0.99 and return the one maximising F-beta score.
+    Default beta=2 weights recall twice as heavily as precision —
+    correct for fraud detection where missing a mule is costlier than a
+    false alarm.
+
+    Returns
+    -------
+    (best_threshold, best_f_beta)
+    """
+    best_fb     = -1.0
+    best_thresh = 0.5
+    b2          = beta ** 2
+
+    for t in np.arange(0.01, 1.00, 0.01):
+        preds = (probs >= t).astype(int)
+        if preds.sum() == 0:
+            continue
+        prec = precision_score(y_true, preds, zero_division=0)
+        rec  = recall_score(y_true, preds, zero_division=0)
+        denom = b2 * prec + rec
+        fb    = (1 + b2) * prec * rec / denom if denom > 0 else 0.0
+        if fb > best_fb:
+            best_fb     = fb
+            best_thresh = t
+
+    return round(best_thresh, 2), round(best_fb, 4)
 
 
 # -------------------------------------------------------
@@ -1840,11 +1872,15 @@ def train(input_csv: str, model_path: str, output_csv: str):
     print(f"        Component B (normal state penalty)                 : {coefs[1]:+.4f}")
     print(f"        Component C (dormancy-burst, behaviour-adjusted)   : {coefs[2]:+.4f}")
 
-    train_probs            = lr.predict_proba(X_train_scaled)[:, 1]
-    opt_thresh, train_f1   = find_optimal_threshold(y_train, train_probs)
-    print(f"\n      F1-optimal threshold : {opt_thresh}  (train F1 = {train_f1:.4f})")
+    train_probs              = lr.predict_proba(X_train_scaled)[:, 1]
+    opt_thresh,  train_f1    = find_optimal_threshold(y_train, train_probs)
+    opt_thresh_f2, train_f2  = find_optimal_threshold_f2(y_train, train_probs)
+    print(f"\n      F1-optimal threshold : {opt_thresh}    (train F1 = {train_f1:.4f})")
+    print(f"      F2-optimal threshold : {opt_thresh_f2}  (train F2 = {train_f2:.4f})")
+    print(f"      → Using F2-optimal threshold for predicted_mule labels")
 
-    train_preds = (train_probs >= opt_thresh).astype(int)
+    # Use F2-optimal threshold for labelling — penalises missed mules more
+    train_preds = (train_probs >= opt_thresh_f2).astype(int)
     print_evaluation(y_train, train_preds, "TRAIN SET")
 
     # --- Evaluate on test ---
@@ -1854,7 +1890,7 @@ def train(input_csv: str, model_path: str, output_csv: str):
     y_test         = test_results["label"].astype(int).values
     X_test_scaled  = scaler.transform(X_test)
     test_probs     = lr.predict_proba(X_test_scaled)[:, 1]
-    test_preds     = (test_probs >= opt_thresh).astype(int)
+    test_preds     = (test_probs >= opt_thresh_f2).astype(int)
     print_evaluation(y_test, test_preds, "TEST SET (unseen)")
 
     # --- Save full results ---
@@ -1863,7 +1899,8 @@ def train(input_csv: str, model_path: str, output_csv: str):
         scaler.transform(all_results[["comp_A","comp_B","comp_C"]].values)
     )[:, 1]
     all_results["mule_probability"] = np.round(all_probs, 6)
-    all_results["predicted_mule"]   = (all_probs >= opt_thresh).astype(int)
+    all_results["predicted_mule"]   = (all_probs >= opt_thresh_f2).astype(int)
+    all_results["markov_f2_threshold"] = opt_thresh_f2   # stored for reference
     all_results["split"]            = all_results["account_id"].apply(
         lambda x: "train" if x in train_accounts else "test"
     )
@@ -1872,12 +1909,14 @@ def train(input_csv: str, model_path: str, output_csv: str):
 
     # --- Save model ---
     model_bundle = {
-        "thresholds"   : thresholds,
-        "scaler"       : scaler,
-        "lr_model"     : lr,
-        "opt_threshold": opt_thresh,
-        "best_pct"     : best_pct,
-        "train_f1"     : train_f1,
+        "thresholds"     : thresholds,
+        "scaler"         : scaler,
+        "lr_model"       : lr,
+        "opt_threshold"  : opt_thresh,       # F1-optimal (kept for reference)
+        "opt_threshold_f2": opt_thresh_f2,   # F2-optimal (used for predicted_mule)
+        "best_pct"       : best_pct,
+        "train_f1"       : train_f1,
+        "train_f2"       : train_f2,
     }
     with open(model_path, "wb") as f:
         pickle.dump(model_bundle, f)

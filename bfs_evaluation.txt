@@ -2,38 +2,38 @@
 =================================================================
   BFS CHAIN TRACER — EVALUATION REPORT
 =================================================================
-  Transactions file  : synthetic_mule_transactions_d2.csv
+  Transactions file  : latest_dataset.csv
   Markov file        : markov_steady_states.csv
   Seed percentile    : 60th
-  Seed threshold     : 0.982143
+  Seed threshold     : 0.782051
   Max BFS depth      : 20
   Min txn amount     : 0.0
   Time window (days) : unlimited
   Mule ratio cutoff  : 0.0
-  Total accounts     : 993
-  Ground-truth mules : 0
-  Candidate chains   : 328
-  Chain sizes        : min=2  max=42  avg=13.1
-  Max hop depth      : min=0  max=1  avg=0.9
+  Total accounts     : 908
+  Ground-truth mules : 152
+  Candidate chains   : 181
+  Chain sizes        : min=2  max=38  avg=9.6
+  Max hop depth      : min=0  max=1  avg=1.0
 
   [Markov seed nodes only]
-    Flagged   : 508  (external nodes dropped: 0)
-    TP=0  FP=508  FN=0  TN=485
-    Accuracy  : 0.4884
-    Precision : 0.0000
-    Recall    : 0.0000
-    F1 Score  : 0.0000
+    Flagged   : 371  (external nodes dropped: 0)
+    TP=126  FP=245  FN=26  TN=511
+    Accuracy  : 0.7015
+    Precision : 0.3396
+    Recall    : 0.8289
+    F1 Score  : 0.4818
 
   [All accounts in BFS chains]
-    Flagged   : 508  (external nodes dropped: 0)
-    TP=0  FP=508  FN=0  TN=485
-    Accuracy  : 0.4884
-    Precision : 0.0000
-    Recall    : 0.0000
-    F1 Score  : 0.0000
+    Flagged   : 693  (external nodes dropped: 0)
+    TP=142  FP=551  FN=10  TN=205
+    Accuracy  : 0.3822
+    Precision : 0.2049
+    Recall    : 0.9342
+    F1 Score  : 0.3361
 
   Confusion Matrix (BFS chains vs ground truth):
                    Pred: Normal   Pred: Mule
-  Actual: Normal         485            508    
-  Actual: Mule            0              0     
+  Actual: Normal         205            551    
+  Actual: Mule            10            142    
 =================================================================

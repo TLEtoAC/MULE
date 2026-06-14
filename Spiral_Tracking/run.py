@@ -84,9 +84,9 @@ if __name__ == "__main__":
     )
     parser.add_argument(
         "--tx_csv",
-        default="synthetic_mule_transactions_d2.csv",
+        default="latest_dataset.csv",
         help="Path to the synthetic transactions CSV (relative to project root). "
-             "Default: synthetic_mule_transactions_d2.csv"
+             "Default: latest_dataset.csv"
     )
     args = parser.parse_args()
 

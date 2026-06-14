@@ -33,8 +33,8 @@ def main():
     script_dir = os.path.dirname(os.path.abspath(__file__))
     os.chdir(script_dir)
 
-    if not os.path.exists("synthetic_mule_transactions.csv"):
-        print("Error: synthetic_mule_transactions.csv not found in the root directory.")
+    if not os.path.exists("latest_dataset.csv"):
+        print("Error: latest_dataset.csv not found in the root directory.")
         sys.exit(1)
 
     print("\n=== STEP 1: Running Markov Steady-State Computation ===")

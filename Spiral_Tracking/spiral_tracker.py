@@ -280,17 +280,17 @@ def _account_is_mule(account_id, network_verdict, seed_node):
     if account_id == seed_node:
         return True
 
-    # Signal 1: individual Markov anomaly score
-    markov_score = get_anomaly_score(account_id)
-    markov_high = markov_score >= MARKOV_ACCOUNT_THRESHOLD
+    # Signal 1: individual Markov label (F2-tuned threshold from markov_2nd.py)
+    markov_high = is_mule(account_id)
 
-    # Signal 2: network propagation — only valid for accounts the Markov
-    # chain evaluated (score > 0.0 as a proxy for "known to Markov").
-    # Unknown counterparty nodes (score = 0.0 default) are NOT flagged
-    # purely by network propagation — that would produce massive FPs.
-    account_known_to_markov = markov_score > 0.0
-    network_mule = (network_verdict == "MULE") and account_known_to_markov
+    # Signal 2: network propagation — only applies to accounts that Markov
+    # itself classified as mules. This prevents clean accounts inside a mule
+    # network from being force-flagged purely by association.
+    # (replaces the old `score > 0.0` gate which flagged virtually everyone)
+    network_mule = (network_verdict == "MULE") and markov_high
 
+    # Account is MULE if flagged by Markov, by network (within a mule network
+    # and individually suspicious), or both.
     return markov_high or network_mule
 
 
