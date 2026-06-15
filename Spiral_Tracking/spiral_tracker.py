@@ -52,6 +52,20 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from markov_checker import is_mule, get_seed_mules, get_anomaly_score
 from graph_builder import load_transactions, build_directed_graph
 
+# BGLR post-filter (Stage 3 of 3)
+_BGLR_SPIRAL_DIR = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "bglr_spiral"
+)
+if _BGLR_SPIRAL_DIR not in sys.path:
+    sys.path.insert(0, os.path.dirname(_BGLR_SPIRAL_DIR))
+try:
+    from bglr_spiral import run_bglr_filter
+    _BGLR_AVAILABLE = True
+except ImportError as _bglr_import_err:
+    _BGLR_AVAILABLE = False
+    print(f"  [Spiral] BGLR filter not available ({_bglr_import_err}). "
+          f"Running without BGLR.")
+
 # Ground-truth labels from Markov output
 _PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MARKOV_CSV = os.path.join(_PROJECT_ROOT, "markov_steady_states.csv")
@@ -362,7 +376,7 @@ def load_ground_truth() -> dict:
     import graph_builder
     tx_csv = getattr(graph_builder, 'TRANSACTIONS_CSV', None)
     if tx_csv is None or not os.path.exists(tx_csv):
-        tx_csv = os.path.join(_PROJECT_ROOT, "synthetic_mule_transactions_d2.csv")
+        tx_csv = os.path.join(_PROJECT_ROOT, "latest_dataset.csv")
 
     df = pd.read_csv(tx_csv)
 
@@ -555,6 +569,74 @@ def evaluate_accuracy(results, ground_truth):
     print(f"  │  F2 Score ★      : {spiral_f2:.4f}  ← PRIMARY METRIC          │")
     print(f"  └─────────────────────────────────────────────────────────────┘")
     print(f"  Average network accuracy : {avg_net_acc:.4%}")
+
+
+    # ──────────────────────────────────────────────────────
+    # 4. FINAL VERDICT (Markov + Spiral + BGLR) vs Ground Truth
+    #    Uses final_verdict per result if BGLR ran, else mirrors Block 3.
+    # ──────────────────────────────────────────────────────
+    bglr_ran = any("final_verdict" in r for r in results)
+    if not bglr_ran:
+        print(f"\n  (Block 4 — BGLR Final Verdict: not available, "
+              f"BGLR filter did not run)")
+        return
+
+    fin_tp = fin_fp = fin_fn = fin_tn = 0
+    all_seen_final = {}   # account → predicted_mule
+
+    for r in results:
+        fin_verdict = r.get("final_verdict", r["verdict"])
+        seed        = r["seed"]
+        for depth, _, node_checks, _ in r["spiral_details"]:
+            for acct, _ in node_checks:
+                if acct not in all_seen_final:
+                    pred = _account_is_mule(acct, fin_verdict, seed)
+                    all_seen_final[acct] = pred
+
+    for acct, pred_mule in all_seen_final.items():
+        actual_mule = ground_truth.get(acct, False)
+        if pred_mule and actual_mule:       fin_tp += 1
+        elif pred_mule and not actual_mule: fin_fp += 1
+        elif not pred_mule and actual_mule: fin_fn += 1
+        else:                               fin_tn += 1
+
+    for acct, actual_mule in ground_truth.items():
+        if acct not in all_seen_final:
+            markov_score = get_anomaly_score(acct)
+            pred_mule    = markov_score >= MARKOV_ACCOUNT_THRESHOLD
+            if pred_mule and actual_mule:       fin_tp += 1
+            elif pred_mule and not actual_mule: fin_fp += 1
+            elif not pred_mule and actual_mule: fin_fn += 1
+            else:                               fin_tn += 1
+
+    fin_total = fin_tp + fin_fp + fin_fn + fin_tn
+    fin_acc   = (fin_tp + fin_tn) / fin_total if fin_total else 0
+    fin_prec  = fin_tp / (fin_tp + fin_fp) if (fin_tp + fin_fp) else 0
+    fin_rec   = fin_tp / (fin_tp + fin_fn) if (fin_tp + fin_fn) else 0
+    fin_f1    = _f_beta(fin_prec, fin_rec, beta=1.0)
+    fin_f2    = _f_beta(fin_prec, fin_rec, beta=F_BETA)
+
+    fp_delta  = acc_fp - fin_fp    # positive = FP reduced by BGLR
+    f2_delta  = fin_f2 - spiral_f2
+
+    print(f"\n  ┌─────────────────────────────────────────────────────────────┐")
+    print(f"  │  4. FINAL VERDICT (Markov + Spiral + BGLR) — per account   │")
+    print(f"  │     Account flagged if: Markov high OR final_verdict=MULE   │")
+    print(f"  ├─────────────────────────────────────────────────────────────┤")
+    print(f"  │  Total accounts  : {fin_total:>6}                                │")
+    print(f"  │  TP (MULE→MULE)  : {fin_tp:>6}     FP (CLEAN→MULE)  : {fin_fp:>6}  │")
+    print(f"  │  FN (MULE→CLEAN) : {fin_fn:>6}     TN (CLEAN→CLEAN) : {fin_tn:>6}  │")
+    print(f"  │                                                             │")
+    print(f"  │  Accuracy        : {fin_acc:.4f}                              │")
+    print(f"  │  Precision       : {fin_prec:.4f}                              │")
+    print(f"  │  Recall          : {fin_rec:.4f}                              │")
+    print(f"  │  F1 Score        : {fin_f1:.4f}                              │")
+    print(f"  │  F2 Score ★      : {fin_f2:.4f}  ← PRIMARY METRIC          │")
+    print(f"  ├─────────────────────────────────────────────────────────────┤")
+    print(f"  │  vs Block 3 (Spiral alone):                                 │")
+    print(f"  │  FP change  : {fp_delta:>+6}  {'✓ reduced' if fp_delta > 0 else ('✗ increased' if fp_delta < 0 else '— unchanged'):>12}                          │")
+    print(f"  │  F2 change  : {f2_delta:>+.4f}  {'✓ improved' if f2_delta > 0 else ('⚠ degraded' if f2_delta < -1e-4 else '— maintained'):>12}                       │")
+    print(f"  └─────────────────────────────────────────────────────────────┘")
 
 
 # -------------------------------------------------------
@@ -781,9 +863,44 @@ def run_spiral_tracking():
     print(f"  Total nodes covered     : {total_nodes}")
     print("=" * 70)
 
-    # ── Step 5: Accuracy verification ──
-    print(f"\n[5/5] Evaluating accuracy against ground-truth labels ...")
+    # ── Step 5: Accuracy verification (Blocks 1–3) ──
+    print(f"\n[5/6] Evaluating Spiral accuracy against ground-truth labels ...")
     evaluate_accuracy(results, ground_truth)  # ground_truth loaded at step 2.5
+
+    # ── Step 6: BGLR False-Positive Filter ──────────────────────────────────
+    if _BGLR_AVAILABLE:
+        print(f"\n[6/6] Running BGLR false-positive filter ...")
+        # Re-load raw transactions so BGLR can enrich edge features
+        try:
+            import graph_builder
+            _tx_csv = getattr(graph_builder, 'TRANSACTIONS_CSV', None)
+            if _tx_csv and os.path.exists(_tx_csv):
+                tx_df = pd.read_csv(_tx_csv)
+            else:
+                tx_df = None
+        except Exception:
+            tx_df = None
+
+        # Load markov_df for val-split access
+        _markov_csv = MARKOV_CSV
+        if os.path.exists(_markov_csv):
+            markov_df = pd.read_csv(_markov_csv)
+        else:
+            markov_df = pd.DataFrame(columns=["account_id"])
+
+        results = run_bglr_filter(
+            results,
+            markov_df    = markov_df,
+            ground_truth = ground_truth,
+            tx_df        = tx_df,
+            output_dir   = "bglr_spiral_output",
+        )
+
+        # Block 4 is printed inside evaluate_accuracy when final_verdict keys exist
+        print(f"\n[6/6] Re-evaluating with BGLR final verdicts (Block 4) ...")
+        evaluate_accuracy(results, ground_truth)
+    else:
+        print(f"\n[6/6] BGLR not available — skipping FP filter.")
 
     return results
 

@@ -17,7 +17,7 @@ import networkx as nx
 # CONFIGURATION
 # -------------------------------------------------------
 _PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-TRANSACTIONS_CSV = os.path.join(_PROJECT_ROOT, "synthetic_mule_transactions_d2.csv")
+TRANSACTIONS_CSV = os.path.join(_PROJECT_ROOT, "latest_dataset.csv")
 
 
 def _normalize_columns(df: pd.DataFrame) -> pd.DataFrame:
