@@ -100,7 +100,7 @@ mobile/
 synthetic_mule_transactions.csv
 synthetic_mule_transactions2.csv
 synthetic_mule_transactions_d2.csv
-
+*.csv
 # Pipeline intermediate & output CSVs
 markov_steady_states.csv
 bfs_transaction_paths.csv
