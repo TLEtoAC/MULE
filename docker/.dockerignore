@@ -1,0 +1,33 @@
+# Git
+.git
+.gitignore
+
+# Node modules (rebuilt inside container)
+web/node_modules
+web/.vite
+web/dist
+
+# Python caches
+__pycache__
+*.pyc
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+build/
+
+# Virtual envs
+venv/
+env/
+.env
+SAR/langenv/
+
+# Large binary/model files (remove line if needed)
+*.pkl
+*.pt
+*.pth
+
+# Dev artifacts
+*.log
+.DS_Store
+Thumbs.db
