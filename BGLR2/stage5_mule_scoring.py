@@ -72,6 +72,72 @@ def pick_threshold_percentile(scores: np.ndarray, top_pct: float = 0.35) -> floa
     return float(np.quantile(scores, 1 - top_pct))
 
 
+# ─── Noise cluster fallback scoring ──────────────────────────────────────────
+
+def score_noise_chains(
+    final_df: pd.DataFrame,
+    noise_min_anomaly: float = 0.30,
+    noise_min_seed_density: float = 0.0,
+) -> pd.DataFrame:
+    """
+    Stage 5b — Fallback scoring for HDBSCAN noise-cluster chains (label = -1).
+
+    HDBSCAN labels low-density chains as noise (-1) and the scorer skips them,
+    causing false negatives. This function re-scores those chains using
+    Markov-derived features (avg_anomaly, seed_density) — no GT labels used.
+
+    Decision rule:  chain is MULE if
+        avg_anomaly   > noise_min_anomaly      (default 0.30)
+     OR seed_density  > noise_min_seed_density (default 0.0 → always combine)
+
+    Parameters
+    ----------
+    final_df : pd.DataFrame
+        Output from MuleClusterScorer.predict() with cluster_label column.
+    noise_min_anomaly : float
+        Minimum average Markov anomaly score for a noise chain to be flagged.
+    noise_min_seed_density : float
+        Minimum Markov-seed fraction (seed_mule_nodes / total_nodes) to flag.
+        Set to 0.0 to disable this filter (use avg_anomaly only).
+
+    Returns
+    -------
+    pd.DataFrame
+        same as final_df with confirmed_mule_chain updated for noise chains.
+    """
+    noise_mask = final_df["cluster_label"] == -1
+    n_noise = noise_mask.sum()
+    if n_noise == 0:
+        return final_df
+
+    print(f"[NoiseScorer] Rescoring {n_noise} noise-cluster chains ...")
+
+    if "avg_anomaly" not in final_df.columns:
+        print("  WARNING: avg_anomaly not in chain_df — noise chains left as NON-MULE.")
+        print("  Re-run pipeline (stage1 will compute it from raw CSV).")
+        return final_df
+
+    # Condition: avg_anomaly above threshold (OR seed_density above threshold if > 0)
+    cond = final_df.loc[noise_mask, "avg_anomaly"] > noise_min_anomaly
+    if noise_min_seed_density > 0 and "seed_density" in final_df.columns:
+        cond = cond | (final_df.loc[noise_mask, "seed_density"] > noise_min_seed_density)
+
+    final_df = final_df.copy()
+    final_df.loc[noise_mask, "confirmed_mule_chain"] = cond.values
+    final_df.loc[noise_mask, "is_mule_cluster"] = cond.values
+    # Assign a pseudo mule_score for noise chains based on anomaly
+    if "mule_score" in final_df.columns:
+        final_df.loc[noise_mask, "mule_score"] = (
+            final_df.loc[noise_mask, "avg_anomaly"]
+        )
+
+    flagged = cond.sum()
+    cleared = n_noise - flagged
+    print(f"  Noise chains flagged as MULE : {flagged}")
+    print(f"  Noise chains cleared         : {cleared}")
+    return final_df
+
+
 # ─── Final labelling ──────────────────────────────────────────────────────────
 
 class MuleClusterScorer:

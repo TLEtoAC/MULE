@@ -196,6 +196,19 @@ class ChainFeatureBuilder:
             graph_feats  = _build_graph_features(summary_row)
             gt_mule_nodes = int(summary_row.get("gt_mule_nodes", 0))
 
+            # Average Markov anomaly across all src/dst nodes in the chain.
+            # Used by Stage 5 as a fallback score for HDBSCAN noise-cluster chains.
+            anomaly_vals = pd.concat([
+                group["src_anomaly"].fillna(0),
+                group["dst_anomaly"].fillna(0),
+            ])
+            avg_anomaly = float(anomaly_vals.mean()) if len(anomaly_vals) > 0 else 0.0
+
+            # Markov seed density = Markov-flagged seeds / total nodes
+            seed_mule_nodes = float(summary_row.get("seed_mule_nodes", 0))
+            total_nodes     = float(summary_row.get("total_nodes", 1))
+            seed_density    = seed_mule_nodes / max(total_nodes, 1)
+
             all_node_feats.append(node_feats)
             all_edge_feats.append(edge_attr.numpy())
             all_graph_feats.append(graph_feats)
@@ -207,6 +220,8 @@ class ChainFeatureBuilder:
                 edge_attr=edge_attr,
                 graph_feats=graph_feats,
                 gt_mule_nodes=gt_mule_nodes,
+                avg_anomaly=avg_anomaly,
+                seed_density=seed_density,
             ))
 
         if fit_scalers:
@@ -233,6 +248,8 @@ class ChainFeatureBuilder:
                 graph_feat=gf,
                 chain_id=g["chain_id"],
                 gt_mule_nodes=g["gt_mule_nodes"],
+                avg_anomaly=torch.tensor(g["avg_anomaly"],  dtype=torch.float32),
+                seed_density=torch.tensor(g["seed_density"], dtype=torch.float32),
             )
             data_list.append(data)
 

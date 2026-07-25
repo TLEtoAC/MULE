@@ -158,10 +158,12 @@ class ChainClusterer:
         chain_ids: List[str],
         embeddings: torch.Tensor,
         gt_mule_nodes: List[int],
+        avg_anomaly_list: Optional[List[float]] = None,
+        seed_density_list: Optional[List[float]] = None,
     ) -> pd.DataFrame:
         """
         Returns a DataFrame with one row per chain:
-        chain_id, cluster_label, gt_mule_nodes, emb_dim0, emb_dim1, ...
+        chain_id, cluster_label, gt_mule_nodes, avg_anomaly (optional), emb_dim0...
         """
         labels = self.labels_ if self.labels_ is not None else self.fit_predict(embeddings)
         emb    = embeddings.numpy() if isinstance(embeddings, torch.Tensor) else embeddings
@@ -171,6 +173,10 @@ class ChainClusterer:
             "cluster_label": labels,
             "gt_mule_nodes": gt_mule_nodes,
         })
+        if avg_anomaly_list is not None:
+            df["avg_anomaly"]  = avg_anomaly_list
+        if seed_density_list is not None:
+            df["seed_density"] = seed_density_list
         for i in range(min(emb.shape[1], 8)):   # store first 8 dims for inspection
             df[f"emb_{i}"] = emb[:, i]
         return df
