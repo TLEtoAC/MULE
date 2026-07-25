@@ -603,7 +603,10 @@ from collections import deque
 # CONFIGURATION
 # -------------------------------------------------------
 import sys
-TRANSACTIONS_CSV   = sys.argv[1] if len(sys.argv) > 1 else "latest_dataset.csv"
+if len(sys.argv) < 2:
+    print("Usage: python BFS/bfs2.py <transactions_csv>")
+    sys.exit(2)
+TRANSACTIONS_CSV   = sys.argv[1]
 MARKOV_OUTPUT_CSV  = "markov_steady_states.csv"
 PATHS_OUTPUT_CSV   = "bfs_transaction_paths.csv"
 SUMMARY_OUTPUT_CSV = "bfs_chain_summary.csv"

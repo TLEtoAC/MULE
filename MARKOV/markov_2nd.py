@@ -1203,7 +1203,6 @@ warnings.filterwarnings("ignore")
 # -------------------------------------------------------
 # CONFIGURATION
 # -------------------------------------------------------
-INPUT_CSV             = "latest_dataset.csv"
 OUTPUT_CSV            = "markov_steady_states.csv"
 MODEL_PATH            = "mule_markov_model.pkl"
 STATES                = ["S1", "S2", "S3", "S4", "S5"]
@@ -1994,7 +1993,7 @@ def predict(input_csv: str, model_path: str, output_csv: str):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Markov Mule Detection v3")
     parser.add_argument("--mode",   choices=["train", "predict"], default="train")
-    parser.add_argument("--input",  default=INPUT_CSV)
+    parser.add_argument("--input",  required=True, help="Path to the input transactions CSV")
     parser.add_argument("--model",  default=MODEL_PATH)
     parser.add_argument("--output", default=OUTPUT_CSV)
     args = parser.parse_args()

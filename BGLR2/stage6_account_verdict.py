@@ -324,7 +324,7 @@ def main():
                    help="BGLR confirmed_mule_chains.csv")
     p.add_argument("--markov_csv",    default="markov_steady_states.csv",
                    help="Markov steady-state output CSV")
-    p.add_argument("--gt_csv",        default="latest_dataset.csv",
+    p.add_argument("--gt_csv",        required=True,
                    help="Ground-truth labels CSV (account_id, label)")
     p.add_argument("--output_dir",    default="results",
                    help="Output directory for account_verdicts.csv")
