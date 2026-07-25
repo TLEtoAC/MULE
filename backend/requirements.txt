@@ -9,4 +9,5 @@ hdbscan
 scikit-learn
 sentence-transformers
 tf-keras
+gunicorn
 protobuf>=4.25.3

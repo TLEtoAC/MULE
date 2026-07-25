@@ -41,5 +41,4 @@ ENV PYTHONDONTWRITEBYTECODE=1
 HEALTHCHECK --interval=30s --timeout=10s --start-period=90s --retries=3 \
     CMD curl -f http://localhost:5001/health || exit 1
 
-# 2 workers, 5-min timeout for long-running pipeline jobs
-CMD ["gunicorn", "--bind", "0.0.0.0:5001", "--workers", "2", "--timeout", "300", "backend.server:app"]
+CMD exec gunicorn --bind 0.0.0.0:${PORT:-5001} --workers 2 --timeout 300 backend.server:app

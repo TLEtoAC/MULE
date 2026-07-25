@@ -1,4 +1,4 @@
-import { useRef, useEffect, useCallback } from 'react';
+import { useRef, useCallback } from 'react';
 
 export const useAudioSystem = () => {
     const audioContext = useRef(null);

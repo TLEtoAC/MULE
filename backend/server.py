@@ -103,6 +103,11 @@ def load_all_data():
         return False
 
 
+# Auto-load data when module is loaded (e.g. by Gunicorn or Flask dev server)
+load_all_data()
+
+
+
 def run_pipeline_thread(job_id, input_csv):
     print(f"Starting pipeline thread for job {job_id}")
     jobs[job_id] = {
@@ -786,22 +791,9 @@ def internal_error(e):
 
 
 if __name__ == '__main__':
+    port = int(os.environ.get('PORT', 5001))
     print("=" * 60)
     print("  MULE Transaction Analysis - Real Backend API")
     print("=" * 60)
-    print()
-    #1
-    # Load data on startup
-    if not load_all_data():
-        print("\n⚠ Warning: Failed to load pipeline data on startup. Waiting for upload...")
-    
-    print("Starting Flask server on http://localhost:5001")
-    print("API Endpoints:")
-    print("  GET  /health          - Health check")
-    print("  POST /process         - Get pipeline results")
-    print("  GET  /chain/<id>      - Get chain details")
-    print("  GET  /account/<id>    - Get account Markov data")
-    print("  GET  /statistics      - Get pipeline statistics")
-    print()
-    
-    app.run(host='0.0.0.0', port=5001, debug=True)
+    print(f"Starting Flask server on port {port}")
+    app.run(host='0.0.0.0', port=port, debug=False)

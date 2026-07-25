@@ -5,7 +5,6 @@ import SystemOverview from './components/sections/SystemOverview';
 import CustomCursor from './components/ui/CustomCursor';
 import Preloader from './components/ui/Preloader';
 import { AnimatePresence } from 'framer-motion';
-import { useAudioSystem } from './hooks/useAudioSystem';
 import SonarRipple from './components/ui/SonarRipple';
 import BiometricGate from './components/ui/BiometricGate';
 import ErrorBoundary from './features/transaction-analysis/components/ErrorBoundary';

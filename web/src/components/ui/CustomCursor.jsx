@@ -55,7 +55,7 @@ export default function CustomCursor() {
             });
             observer.disconnect();
         };
-    }, []);
+    }, [mouseX, mouseY]);
 
     return (
         <>

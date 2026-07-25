@@ -6,7 +6,7 @@ import CustomCursor from './CustomCursor';
 
 export default function BiometricGate({ onVerified }) {
     const [status, setStatus] = useState('idle'); // idle, scanning, success, error
-    const [errorMsg, setErrorMsg] = useState('');
+    const [_errorMsg, setErrorMsg] = useState('');
     const { initAudio, playClick, playHover, playSuccess } = useAudioSystem();
 
     const handleAuthenticate = async () => {
@@ -16,7 +16,7 @@ export default function BiometricGate({ onVerified }) {
         setErrorMsg('');
 
         try {
-            const available = await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
+            await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
 
             const challenge = new Uint8Array(32);
             window.crypto.getRandomValues(challenge);

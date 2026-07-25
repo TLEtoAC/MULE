@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { Search, ShieldAlert, ShieldCheck, Activity, AlertTriangle, ArrowRight, CornerDownRight } from 'lucide-react';
 
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5001';
+
 export default function SpiralVerification() {
   const [accountId, setAccountId] = useState('');
   const [loading, setLoading] = useState(false);
@@ -16,7 +18,7 @@ export default function SpiralVerification() {
     setResult(null);
 
     try {
-      const response = await fetch('http://localhost:5001/spiral/verify', {
+      const response = await fetch(`${API_BASE_URL}/spiral/verify`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ accountId: accountId.trim() })
