@@ -6,6 +6,7 @@ NO MOCK DATA - All responses come from real CSV/model files
 
 from flask import Flask, jsonify, request
 from flask_cors import CORS
+from werkzeug.utils import secure_filename
 import pandas as pd
 import numpy as np
 import sys
@@ -33,6 +34,7 @@ BFS_PATHS_FILE = os.path.join(BASE_DIR, "bfs_transaction_paths.csv")
 BFS_SUMMARY_FILE = os.path.join(BASE_DIR, "bfs_chain_summary.csv")
 CHAIN_CLUSTERS_FILE = os.path.join(BASE_DIR, "results/chain_clusters.csv")
 CONFIRMED_MULES_FILE = os.path.join(BASE_DIR, "results/confirmed_mule_chains.csv")
+UPLOAD_DIR = os.path.join(BASE_DIR, "uploads")
 
 # Global data cache and job tracking
 data_cache = {}
@@ -101,7 +103,7 @@ def load_all_data():
         return False
 
 
-def run_pipeline_thread(job_id, filename):
+def run_pipeline_thread(job_id, input_csv):
     print(f"Starting pipeline thread for job {job_id}")
     jobs[job_id] = {
         'status': 'running',
@@ -117,7 +119,7 @@ def run_pipeline_thread(job_id, filename):
     
     try:
         process = subprocess.Popen(
-            [sys.executable, 'run_pipeline_all.py', '--input', 'synthetic_mule_transactions.csv'], 
+            [sys.executable, 'run_pipeline_all.py', '--input', input_csv],
             cwd=BASE_DIR,
             stdout=subprocess.PIPE, 
             stderr=subprocess.STDOUT, 
@@ -217,16 +219,19 @@ def upload_csv():
         if file.filename == '':
             return jsonify({'error': 'No selected file'}), 400
             
-        if not file.filename.endswith('.csv'):
+        if not file.filename.lower().endswith('.csv'):
             return jsonify({'error': 'File must be CSV'}), 400
             
-        # Save to the root directory
-        save_path = os.path.join(BASE_DIR, "synthetic_mule_transactions.csv")
+        os.makedirs(UPLOAD_DIR, exist_ok=True)
+        safe_name = secure_filename(file.filename)
+        if not safe_name:
+            safe_name = f"{uuid.uuid4()}.csv"
+        save_path = os.path.join(UPLOAD_DIR, safe_name)
         file.save(save_path)
         
         # Start a thread to trace progress
         job_id = str(uuid.uuid4())
-        thread = threading.Thread(target=run_pipeline_thread, args=(job_id, file.filename))
+        thread = threading.Thread(target=run_pipeline_thread, args=(job_id, save_path))
         thread.daemon = True
         thread.start()
         
