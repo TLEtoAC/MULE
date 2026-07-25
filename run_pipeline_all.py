@@ -47,6 +47,11 @@ def run_script(script_path, args=None, cwd=None):
 
 
 def main():
+    import argparse
+    parser = argparse.ArgumentParser(description="MULE Detection Master Pipeline")
+    parser.add_argument("--input", default="latest_dataset.csv", help="Input transactions CSV file")
+    args = parser.parse_args()
+
     print("=" * 60)
     print("    MULE CLASSIFICATION PIPELINE  (3 stages)")
     print("=" * 60)
@@ -55,17 +60,17 @@ def main():
     script_dir = os.path.dirname(os.path.abspath(__file__))
     os.chdir(script_dir)
 
-    if not os.path.exists("latest_dataset.csv"):
-        print("ERROR: latest_dataset.csv not found in the project root.")
+    if not os.path.exists(args.input):
+        print(f"ERROR: {args.input} not found in the project root.")
         sys.exit(1)
 
     # ── Stage 1: Markov ──────────────────────────────────────────────────────
     print("\n=== STAGE 1: Markov Steady-State Computation ===")
-    run_script(os.path.join("MARKOV", "markov_2nd.py"))
+    run_script(os.path.join("MARKOV", "markov_2nd.py"), ["--input", args.input])
 
     # ── Stage 2: BFS Chain Tracer ─────────────────────────────────────────────
     print("\n=== STAGE 2: BFS Chain Tracer ===")
-    run_script(os.path.join("BFS", "bfs2.py"))
+    run_script(os.path.join("BFS", "bfs2.py"), [args.input])
 
     # Verify BFS outputs exist
     for f in ("bfs_transaction_paths.csv", "bfs_chain_summary.csv"):
@@ -83,7 +88,7 @@ def main():
         "--method",       "hdbscan",
         "--noise_min_anomaly",      "0.30",
         "--noise_min_seed_density", "0.0",
-        "--gt_csv",       "latest_dataset.csv",
+        "--gt_csv",       args.input,
         "--markov_csv",   "markov_steady_states.csv",
         "--beta",         "2.0",
     ]

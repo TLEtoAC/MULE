@@ -82,23 +82,26 @@ export default function TransactionAnalysis() {
         try {
             // Backend returns pre-processed graph data
             const graph: GraphData = {
-                nodes: outputs.nodes.map(n => ({
-                    id: n.id,
-                    label: n.label,
-                    position: { x: Math.random() * 1000 - 500, y: Math.random() * 1000 - 500, z: Math.random() * 1000 - 500 },
-                    size: n.label === 'mule' ? 20 : 10,
-                    color: n.label === 'mule' ? '#EF4444' : '#6FFAFF',
-                    anomalyScore: n.anomalyScore,
-                    transactionCount: n.chains ? n.chains.length : 0,
-                    inflowOutflowRatio: 1,
-                    totalInflow: 0, // Will be computed from edges
-                    totalOutflow: 0, // Will be computed from edges
-                    isMule: n.label === 'mule',
-                    isSeedMule: n.isSeedMule,
-                    role: n.role,
-                    hopDepth: n.hopDepth,
-                    chains: n.chains
-                })),
+                nodes: outputs.nodes.map(n => {
+                    const isMuleNode = n.label === 'mule' || n.label === 1 || n.label === '1' || n.isSeedMule;
+                    return {
+                        id: n.id,
+                        label: n.id,
+                        position: { x: Math.random() * 1000 - 500, y: Math.random() * 1000 - 500, z: Math.random() * 1000 - 500 },
+                        size: isMuleNode ? 20 : 10,
+                        color: isMuleNode ? '#EF4444' : '#6FFAFF',
+                        anomalyScore: n.anomalyScore,
+                        transactionCount: n.chains ? n.chains.length : 0,
+                        inflowOutflowRatio: 1,
+                        totalInflow: 0,
+                        totalOutflow: 0,
+                        isMule: isMuleNode,
+                        isSeedMule: n.isSeedMule,
+                        role: n.role,
+                        hopDepth: n.hopDepth,
+                        chains: n.chains
+                    };
+                }),
                 edges: outputs.edges.map(e => ({
                     id: `${e.source}-${e.target}-${e.chainId}`,
                     source: e.source,

@@ -117,7 +117,7 @@ def run_pipeline_thread(job_id, filename):
     
     try:
         process = subprocess.Popen(
-            [sys.executable, 'run_pipeline_all.py'], 
+            [sys.executable, 'run_pipeline_all.py', '--input', 'synthetic_mule_transactions.csv'], 
             cwd=BASE_DIR,
             stdout=subprocess.PIPE, 
             stderr=subprocess.STDOUT, 
@@ -133,13 +133,13 @@ def run_pipeline_thread(job_id, filename):
                 continue
             print(f"[JOB {job_id}] {line}")
             
-            if "STEP 1: Running Markov Steady-State Computation" in line:
+            if "STAGE 1: Markov Steady-State Computation" in line:
                 current_stage = 'markov'
                 jobs[job_id]['currentStage'] = 'markov'
                 jobs[job_id]['stages']['markov']['status'] = 'running'
                 jobs[job_id]['stages']['markov']['message'] = 'Running markov_2nd.py'
                 
-            elif "STEP 2: Running BFS Chain Tracer" in line:
+            elif "STAGE 2: BFS Chain Tracer" in line:
                 current_stage = 'bfs'
                 jobs[job_id]['currentStage'] = 'bfs'
                 jobs[job_id]['stages']['markov']['status'] = 'complete'
@@ -151,7 +151,7 @@ def run_pipeline_thread(job_id, filename):
                 jobs[job_id]['stages']['bfs']['startTime'] = int(datetime.now().timestamp() * 1000)
                 jobs[job_id]['stages']['bfs']['message'] = 'Tracing multi-hop structures...'
                 
-            elif "STEP 3: Running BGLR Pipeline" in line:
+            elif "STAGE 3: BGLR GNN Pipeline" in line:
                 current_stage = 'bglr'
                 jobs[job_id]['currentStage'] = 'bglr'
                 jobs[job_id]['stages']['bfs']['status'] = 'complete'
@@ -788,8 +788,7 @@ if __name__ == '__main__':
     #1
     # Load data on startup
     if not load_all_data():
-        print("\n✗ Failed to load pipeline data. Exiting.")
-        sys.exit(1)
+        print("\n⚠ Warning: Failed to load pipeline data on startup. Waiting for upload...")
     
     print("Starting Flask server on http://localhost:5001")
     print("API Endpoints:")

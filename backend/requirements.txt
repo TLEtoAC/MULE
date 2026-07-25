@@ -7,3 +7,6 @@ torch
 torch_geometric
 hdbscan
 scikit-learn
+sentence-transformers
+tf-keras
+protobuf>=4.25.3

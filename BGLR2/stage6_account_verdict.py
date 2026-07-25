@@ -60,7 +60,7 @@ def load_ground_truth(gt_csv: str) -> Dict[str, bool]:
 
     # Find account_id column
     acct_col = None
-    for col in ["account_id", "account", "id"]:
+    for col in ["account_id", "account", "id", "sender"]:
         if col in df.columns:
             acct_col = col
             break

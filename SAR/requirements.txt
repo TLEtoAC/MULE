@@ -7,3 +7,5 @@ faiss-cpu
 pypdf
 sentence-transformers
 python-dotenv
+tf-keras
+protobuf>=4.25.3

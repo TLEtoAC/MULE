@@ -602,7 +602,8 @@ from collections import deque
 # -------------------------------------------------------
 # CONFIGURATION
 # -------------------------------------------------------
-TRANSACTIONS_CSV   = "latest_dataset.csv"
+import sys
+TRANSACTIONS_CSV   = sys.argv[1] if len(sys.argv) > 1 else "latest_dataset.csv"
 MARKOV_OUTPUT_CSV  = "markov_steady_states.csv"
 PATHS_OUTPUT_CSV   = "bfs_transaction_paths.csv"
 SUMMARY_OUTPUT_CSV = "bfs_chain_summary.csv"
