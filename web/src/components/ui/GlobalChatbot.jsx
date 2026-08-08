@@ -100,6 +100,58 @@ export default function GlobalChatbot() {
         setInput('');
         setIsLoading(true);
 
+        const queryLower = query.toLowerCase();
+        let navigationTarget = null;
+        let navigationName = "";
+
+        if (queryLower.includes('open') || queryLower.includes('navigate') || queryLower.includes('go to') || queryLower.includes('show')) {
+            if (queryLower.includes('bank')) {
+                navigationTarget = 'banks';
+                navigationName = 'Banks Section';
+            } else if (queryLower.includes('user') || queryLower.includes('verification') || queryLower.includes('enforcement')) {
+                navigationTarget = 'user'; // App.jsx supports 'user' routing to VerificationPortal
+                navigationName = 'User / Verification Portal';
+            } else if (queryLower.includes('rbi')) {
+                navigationTarget = 'rbi';
+                navigationName = 'RBI Brain';
+            } else if (queryLower.includes('sar')) {
+                navigationTarget = 'sar';
+                navigationName = 'SAR Engine';
+            } else if (queryLower.includes('analysis') || queryLower.includes('transaction')) {
+                navigationTarget = 'analysis';
+                navigationName = 'Transaction Analysis';
+            } else if (queryLower.includes('spiral')) {
+                navigationTarget = 'spiral';
+                navigationName = 'Spiral Tracker';
+            } else if (queryLower.includes('sankey') || queryLower.includes('network')) {
+                navigationTarget = 'sankey';
+                navigationName = 'Network / Sankey Diagram';
+            } else if (queryLower.includes('audit')) {
+                navigationTarget = 'audit';
+                navigationName = 'Audit Trail';
+            } else if (queryLower.includes('blockchain') || queryLower.includes('chain') || queryLower.includes('crypto') || queryLower.includes('blacklist')) {
+                navigationTarget = 'blockchain';
+                navigationName = 'Blockchain Integrity Dashboard';
+            } else if (queryLower.includes('about')) {
+                navigationTarget = 'about';
+                navigationName = 'About Section';
+            } else if (queryLower.includes('home') || queryLower.includes('dashboard')) {
+                navigationTarget = 'home';
+                navigationName = 'Main Dashboard';
+            }
+        }
+
+        if (navigationTarget) {
+            window.location.hash = navigationTarget;
+            const msg = `Navigating to ${navigationName}.`;
+            setMessages(prev => [...prev, { role: 'assistant', content: msg }]);
+            if (voiceEnabled) {
+                speakText(msg);
+            }
+            setIsLoading(false);
+            return;
+        }
+
         // Include a system prompt instruction to keep answers conversational and concise for voice if voice is enabled
         const payload = voiceEnabled 
             ? [{ role: 'system', content: 'You are the DETECTRA global AI assistant. The user is currently speaking with you via voice TTS. Keep your answers extremely concise (2-3 sentences max) and conversational.' }, ...newMessages]

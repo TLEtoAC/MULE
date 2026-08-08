@@ -24,6 +24,7 @@ const NAV_GROUPS = [
         items: [
             { label: 'Verification', hash: 'verification' },
             { label: 'Audit', hash: 'audit' },
+            { label: 'Blockchain', hash: 'blockchain' },
         ]
     },
 ];

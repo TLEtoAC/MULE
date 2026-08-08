@@ -1,4 +1,0 @@
-sender,receiver,direction,amount,timestamp,label
-AXIS9999,SBI1002,out,15000.0,2026-06-04 12:00:00,mule
-SBI1002,HDFC1003,out,12000.0,2026-06-04 12:05:00,mule
-HDFC1003,PNB1004,out,10000.0,2026-06-04 12:10:00,mule

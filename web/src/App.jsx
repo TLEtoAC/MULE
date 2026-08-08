@@ -20,6 +20,7 @@ const About = React.lazy(() => import('./features/about/About'));
 const SpiralTracker = React.lazy(() => import('./features/spiral/SpiralTracker'));
 const SankeyDiagram = React.lazy(() => import('./features/network/SankeyDiagram'));
 const AuditTrail = React.lazy(() => import('./features/audit/AuditTrail'));
+const BlockchainDashboard = React.lazy(() => import('./features/blockchain/BlockchainDashboard'));
 
 const PageLoader = ({ label = 'LOADING' }) => (
   <div className="h-screen w-full flex items-center justify-center">
@@ -34,7 +35,7 @@ const PageLoader = ({ label = 'LOADING' }) => (
 );
 
 function App() {
-  const [authenticated, setAuthenticated] = React.useState(true);
+  const [authenticated, setAuthenticated] = React.useState(false);
   const [loading, setLoading] = React.useState(true);
   const [currentPage, setCurrentPage] = React.useState('home');
   const { initAudio, playClick, playHover } = useAudioSystem();
@@ -135,6 +136,12 @@ function App() {
             {currentPage === 'audit' && (
               <Suspense fallback={<PageLoader label="LOADING AUDIT TRAIL" />}>
                 <ErrorBoundary><AuditTrail /></ErrorBoundary>
+              </Suspense>
+            )}
+
+            {currentPage === 'blockchain' && (
+              <Suspense fallback={<PageLoader label="LOADING BLOCKCHAIN" />}>
+                <ErrorBoundary><BlockchainDashboard /></ErrorBoundary>
               </Suspense>
             )}
 

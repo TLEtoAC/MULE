@@ -5,6 +5,9 @@ import NetworkExplorer from '../network/NetworkExplorer';
 import EnforcementPortal from '../enforcement/EnforcementPortal';
 import UserPortal from '../user/UserPortal';
 import { ai } from '../../lib/api';
+import DarkWebMonitor from './DarkWebMonitor';
+import GeoHeatmap from './GeoHeatmap';
+import EvidenceLocker from './EvidenceLocker';
 
 const API = 'http://localhost:5001';
 
@@ -420,6 +423,9 @@ export default function VerificationPortal() {
                             { id: 'graph', label: 'My Ledger Map' },
                             { id: 'enforcement', label: 'Disputes & Compliance' },
                             ...(isPremium ? [{ id: 'ai', label: 'Premium Case Assistant' }] : []),
+                            { id: 'darkweb', label: 'Dark Web Intel' },
+                            { id: 'geomap', label: 'Geo Heatmap' },
+                            { id: 'evidence', label: 'Evidence Locker' },
                             { id: 'upgrade', label: 'Shield Subscription' },
                         ].map(t => (
                             <button 
@@ -434,7 +440,7 @@ export default function VerificationPortal() {
                                 }`}
                             >
                                 {t.label}
-                                {['rules', 'graph', 'enforcement'].includes(t.id) && subTier === 'Free' && ' 🔒'}
+                                {['rules', 'graph', 'enforcement', 'darkweb', 'geomap', 'evidence'].includes(t.id) && subTier === 'Free' && ' 🔒'}
                             </button>
                         ))}
                     </div>
@@ -753,6 +759,54 @@ export default function VerificationPortal() {
                                                 </button>
                                             </form>
                                         </div>
+                                    </div>
+                                )}
+
+                                {/* DARK WEB MONITOR TAB */}
+                                {dashTab === 'darkweb' && (
+                                    <div className="space-y-4">
+                                        {subTier === 'Free' ? (
+                                            <div className="rounded-2xl border border-red-500/20 bg-red-500/[0.02] p-8 text-center max-w-xl mx-auto space-y-4">
+                                                <span className="text-3xl">🔒</span>
+                                                <h3 className="text-lg font-bold text-white font-[Rajdhani]">Dark Web Intelligence Locked</h3>
+                                                <p className="text-xs text-gray-400 leading-relaxed">Real-time dark web monitoring for mule recruitment, credential leaks, and phishing kits requires Pro Shield or higher.</p>
+                                                <button onClick={() => setDashTab('upgrade')} className={`px-6 py-2.5 rounded-xl ${isPremium ? 'bg-[#DFBA73]' : 'bg-[#6FFAFF]'} text-black text-xs font-bold uppercase tracking-widest`}>Upgrade Shield</button>
+                                            </div>
+                                        ) : (
+                                            <DarkWebMonitor isPremium={isPremium} />
+                                        )}
+                                    </div>
+                                )}
+
+                                {/* GEO HEATMAP TAB */}
+                                {dashTab === 'geomap' && (
+                                    <div className="space-y-4">
+                                        {subTier === 'Free' ? (
+                                            <div className="rounded-2xl border border-red-500/20 bg-red-500/[0.02] p-8 text-center max-w-xl mx-auto space-y-4">
+                                                <span className="text-3xl">🔒</span>
+                                                <h3 className="text-lg font-bold text-white font-[Rajdhani]">Geolocation Intel Locked</h3>
+                                                <p className="text-xs text-gray-400 leading-relaxed">Interactive fraud geolocation heatmap and IP threat tracking requires Pro Shield or higher.</p>
+                                                <button onClick={() => setDashTab('upgrade')} className={`px-6 py-2.5 rounded-xl ${isPremium ? 'bg-[#DFBA73]' : 'bg-[#6FFAFF]'} text-black text-xs font-bold uppercase tracking-widest`}>Upgrade Shield</button>
+                                            </div>
+                                        ) : (
+                                            <GeoHeatmap isPremium={isPremium} />
+                                        )}
+                                    </div>
+                                )}
+
+                                {/* EVIDENCE LOCKER TAB */}
+                                {dashTab === 'evidence' && (
+                                    <div className="space-y-4">
+                                        {subTier === 'Free' ? (
+                                            <div className="rounded-2xl border border-red-500/20 bg-red-500/[0.02] p-8 text-center max-w-xl mx-auto space-y-4">
+                                                <span className="text-3xl">🔒</span>
+                                                <h3 className="text-lg font-bold text-white font-[Rajdhani]">Evidence Locker Locked</h3>
+                                                <p className="text-xs text-gray-400 leading-relaxed">Blockchain-anchored forensic evidence storage with chain of custody requires Pro Shield or higher.</p>
+                                                <button onClick={() => setDashTab('upgrade')} className={`px-6 py-2.5 rounded-xl ${isPremium ? 'bg-[#DFBA73]' : 'bg-[#6FFAFF]'} text-black text-xs font-bold uppercase tracking-widest`}>Upgrade Shield</button>
+                                            </div>
+                                        ) : (
+                                            <EvidenceLocker isPremium={isPremium} />
+                                        )}
                                     </div>
                                 )}
 
