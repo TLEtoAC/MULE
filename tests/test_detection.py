@@ -27,3 +27,25 @@ class InputTests(unittest.TestCase):
     def test_f2_weights_misses(self):
         result = metrics([0, 1, 1], [.1, .2, .8], [0, 0, 1])
         self.assertAlmostEqual(result["f2"], 5 / 9)
+
+
+class BehaviourTests(unittest.TestCase):
+    def test_order_and_dormancy(self):
+        from detection.behaviour import sequence_features
+        import numpy as np
+        x = np.array([[0, 0, 0], [0, 0, 0], [10, 0, 1], [0, 10, 1], [0, 0, 0]])
+        a = sequence_features(x, [5, 5, 2])
+        b = sequence_features(x[::-1], [5, 5, 2])
+        self.assertEqual(a["longest_idle"], 2)
+        self.assertEqual(a["cycles"], 1)
+        self.assertGreater(a["p23"], b["p23"])
+
+    def test_train_only_limits_and_calendar_gaps(self):
+        from detection.behaviour import behaviour
+        events, _ = transactions(StringIO(
+            "account_id,counterparty,direction,amount,timestamp\n"
+            "A,B,out,1,2024-01-01\nA,B,out,1,2024-01-05\nC,D,out,999,2024-01-10\n"))
+        x, limits = behaviour(events, ["A"])
+        self.assertEqual(limits["D"][1], 1)
+        self.assertEqual(x.loc["A", "daily_longest_idle"], 3)
+        self.assertTrue(x.equals(behaviour(events, limits=limits)[0]))
