@@ -49,3 +49,29 @@ class BehaviourTests(unittest.TestCase):
         self.assertEqual(limits["D"][1], 1)
         self.assertEqual(x.loc["A", "daily_longest_idle"], 3)
         self.assertTrue(x.equals(behaviour(events, limits=limits)[0]))
+
+
+class GraphTests(unittest.TestCase):
+    def graph(self, rows):
+        from detection.temporal import TemporalGraph
+        return TemporalGraph(transactions(StringIO(
+            "sender,receiver,direction,amount,timestamp\n" + rows))[0])
+
+    def test_temporal_order_and_horizon(self):
+        g = self.graph("A,B,out,2,2024-01-02\nB,C,out,2,2024-01-01\n"
+                       "B,D,out,1,2024-01-03\nD,E,out,1,2024-01-03\n"
+                       "B,F,out,1,2024-01-06\n")
+        self.assertEqual([p[-1].dst for p in g.paths("A")], ["B", "D", "E"])
+        self.assertEqual(max(map(len, g.paths("E"))), 3)
+
+    def test_mirrors_and_repeats(self):
+        g = self.graph("A,B,out,2,2024-01-01\n" * 2 + "B,A,in,2,2024-01-01\n")
+        self.assertEqual(len(g.edges), 2)
+        self.assertEqual(len(g.received["B"]), 2)
+
+    def test_no_payment_reuse(self):
+        g = self.graph("A,B,out,2,2024-01-01\n" * 2 + "B,C,out,1,2024-01-02\n")
+        features = g.features(["B"]).loc["B"]
+        self.assertEqual(features.paired_fraction, .5)
+        self.assertEqual(features.median_delay, 24)
+        self.assertEqual(features.amount_similarity, .5)
