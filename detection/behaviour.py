@@ -73,13 +73,16 @@ def behaviour(events, train=None, limits=None):
     return pd.concat(tables, axis=1).rename_axis("account_id"), fitted
 
 
-def fit_model(x, y):
+def fit_model(x, y, details=False):
     estimator = make_pipeline(StandardScaler(), LogisticRegression(C=.2, max_iter=1000))
     cv = StratifiedKFold(min(5, int(y.value_counts().min())), shuffle=True, random_state=42)
     oof = cross_val_predict(estimator, x, y, cv=cv, method="predict_proba")[:, 1]
     precision, recall, thresholds = precision_recall_curve(y, oof)
     f2 = 5 * precision * recall / (4 * precision + recall + 1e-12)
-    return estimator.fit(x, y), float(thresholds[np.argmax(f2[:-1])])
+    fitted = estimator.fit(x, y), float(thresholds[np.argmax(f2[:-1])])
+    if details:
+        return (*fitted, oof, float(f2[:-1].max()))
+    return fitted
 
 
 def evaluate(features, labels, train, test):
