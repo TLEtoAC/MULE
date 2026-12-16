@@ -75,3 +75,35 @@ class GraphTests(unittest.TestCase):
         self.assertEqual(features.paired_fraction, .5)
         self.assertEqual(features.median_delay, 24)
         self.assertEqual(features.amount_similarity, .5)
+
+
+def fixture():
+    text = "sender,receiver,direction,amount,timestamp,label\n"
+    for i in range(30):
+        text += f"{i},X,in,{1 + i%2 * 50},2024-01-01,{i%2}\n"
+        if i % 2:
+            text += f"{i},Y,out,50,2024-01-02,1\n"
+    return transactions(StringIO(text))
+
+
+class FusionTests(unittest.TestCase):
+    def test_reload_without_labels(self):
+        from detection.fusion import detect
+        events, labels = fixture()
+        bundle, report, _, result, _, z = detect(events, labels, epochs=2)
+        _, _, _, predicted, _, z2 = detect(events, bundle=bundle)
+        self.assertTrue(z.equals(z2))
+        self.assertTrue(result.risk_score.equals(predicted.risk_score))
+        self.assertTrue((predicted.bglr_pred == (predicted.risk_score >= predicted.threshold)).all())
+        self.assertEqual(report["graph"]["held_out"]["accounts"], (result.split == "test").sum())
+        self.assertEqual(len(predicted), 30)
+
+    def test_holdout_labels_do_not_select_model(self):
+        from detection.fusion import fit_candidates
+        import pandas as pd
+        y = pd.Series([0, 1] * 10)
+        tables = {"first": y.to_frame(), "second": (y * 0).to_frame()}
+        a = fit_candidates(tables, y[:16], y[16:])
+        b = fit_candidates(tables, y[:16], 1 - y[16:])
+        self.assertEqual(a[0], b[0])
+        self.assertEqual(a[1][a[0]][1], b[1][b[0]][1])
