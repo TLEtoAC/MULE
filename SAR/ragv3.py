@@ -13,14 +13,14 @@ api_key = os.getenv("GOOGLE_API_KEY")
 # ── Data ──────────────────────────────────────────────────────────────────────
 import pandas as pd
 
-# Default: BGLR2/results/confirmed_mule_chains.csv (resolved relative to SAR/ → project root)
-DEFAULT_CSV = os.path.join(SCRIPT_DIR, "..", "BGLR2", "results", "confirmed_mule_chains.csv")
+# Default: results/confirmed_mule_chains.csv (resolved relative to SAR/ → project root)
+DEFAULT_CSV = os.path.join(SCRIPT_DIR, "..", "results", "confirmed_mule_chains.csv")
 
 # csv_path is resolved at entry point (after argv is known)
 _csv_path = None  # placeholder; set in __main__ block
 
 def get_chains_by_account(account_id, df):
-    mask = df["dominant_flow"].str.contains(account_id, na=False)
+    mask = df["dominant_flow"].fillna("").map(lambda path: account_id in [n.strip() for n in path.split("->")])
     matches = df[mask]
     
     if matches.empty:
@@ -37,15 +37,15 @@ Dominant Flow:
 {row['dominant_flow']}
 
 Total Nodes: {row['total_nodes']}
-Mule Nodes: {row['gt_mule_nodes']}
-Mule Ratio: {row['mule_ratio']}
+Model-flagged accounts: {row['gt_mule_nodes']}
+Flagged fraction of scored accounts: {row['mule_ratio']}
 
 Total Transaction Amount: {row['total_flow_amount']}
 Time Span (hours): {row['time_span_hours']}
 
-Mule Score: {row['mule_score']}
-Is Mule Cluster: {row['is_mule_cluster']}
-Confirmed Mule Chain: {row['confirmed_mule_chain']}
+Maximum account risk: {row['mule_score']}
+Cluster IDs describe similarity only. Flags require human review.
+Contains account flagged for review: {row['confirmed_mule_chain']}
 """
 
 # ── Vector Store ──────────────────────────────────────────────────────────────
@@ -134,14 +134,14 @@ All monetary values are in Indian Rupees (INR, ₹). Use the ₹ symbol, never $
 Account Under Investigation: {account_id}
 Chain ID: {chain_id}
 Cluster Label: {cluster_label}
-Mule Score: {mule_score}
-Mule Ratio: {mule_ratio}
+Maximum account risk: {mule_score}
+Flagged fraction of scored accounts: {mule_ratio}
 Total Nodes: {total_nodes}
-Mule Nodes: {gt_mule_nodes}
+Model-flagged accounts: {gt_mule_nodes}
 Total Transaction Amount: {total_flow_amount}
 Time Span (hours): {time_span_hours}
-Is Mule Cluster: {is_mule_cluster}
-Confirmed Mule Chain: {confirmed_mule_chain}
+Cluster IDs describe similarity only. Flags require human review.
+Contains account flagged for review: {confirmed_mule_chain}
 
 Summary:
 {summary}
@@ -173,14 +173,14 @@ All monetary values are in Indian Rupees (INR, ₹). Use the ₹ symbol, never $
 Account Under Investigation: {account_id}
 Chain ID: {chain_id}
 Cluster Label: {cluster_label}
-Mule Score: {mule_score}
-Mule Ratio: {mule_ratio}
+Maximum account risk: {mule_score}
+Flagged fraction of scored accounts: {mule_ratio}
 Total Nodes: {total_nodes}
-Mule Nodes: {gt_mule_nodes}
+Model-flagged accounts: {gt_mule_nodes}
 Total Transaction Amount: {total_flow_amount}
 Time Span (hours): {time_span_hours}
-Is Mule Cluster: {is_mule_cluster}
-Confirmed Mule Chain: {confirmed_mule_chain}
+Cluster IDs describe similarity only. Flags require human review.
+Contains account flagged for review: {confirmed_mule_chain}
 
 Summary:
 {summary}
@@ -212,14 +212,14 @@ All monetary values are in Indian Rupees (INR, ₹). Use the ₹ symbol, never $
 Account Under Investigation: {account_id}
 Chain ID: {chain_id}
 Cluster Label: {cluster_label}
-Mule Score: {mule_score}
-Mule Ratio: {mule_ratio}
+Maximum account risk: {mule_score}
+Flagged fraction of scored accounts: {mule_ratio}
 Total Nodes: {total_nodes}
-Mule Nodes: {gt_mule_nodes}
+Model-flagged accounts: {gt_mule_nodes}
 Total Transaction Amount: {total_flow_amount}
 Time Span (hours): {time_span_hours}
-Is Mule Cluster: {is_mule_cluster}
-Confirmed Mule Chain: {confirmed_mule_chain}
+Cluster IDs describe similarity only. Flags require human review.
+Contains account flagged for review: {confirmed_mule_chain}
 
 Summary:
 {summary}
@@ -292,6 +292,9 @@ phase3_chain = (
 
 # ── Run ───────────────────────────────────────────────────────────────────────
 def generate_sar_for_account(account_id, df):
+    # Retain the legacy API key for clients. These counts are model flags.
+    if "flagged_nodes" in df:
+        df = df.rename(columns={"flagged_nodes": "gt_mule_nodes"})
     matches = get_chains_by_account(account_id, df)
 
     results = []

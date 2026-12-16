@@ -158,3 +158,4 @@ SAR/confirmed_mule_chains.csv
 .scrapy
 /site
 **/tempCodeRunnerFile.py
+*.joblib

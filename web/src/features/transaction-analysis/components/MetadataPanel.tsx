@@ -160,7 +160,7 @@ export default function MetadataPanel({ selectedNode, selectedChain }: MetadataP
                     onToggle={() => toggleSection('bglr')}
                 >
                     <MetricRow label="Total Clusters" value={statistics.bglr.totalClusters.toString()} />
-                    <MetricRow label="Confirmed Mule Chains" value={statistics.bglr.confirmedMuleChains.toLocaleString()} color="text-red-400" />
+                    <MetricRow label="Paths for review" value={statistics.bglr.confirmedMuleChains.toLocaleString()} color="text-red-400" />
                     <MetricRow label="Avg Mule Score" value={statistics.bglr.avgMuleScore.toFixed(6)} />
                     <MetricRow label="Mule Chain Ratio" value={(statistics.bglr.muleChainRatio * 100).toFixed(1) + '%'} />
                 </Section>
@@ -205,8 +205,7 @@ export default function MetadataPanel({ selectedNode, selectedChain }: MetadataP
                         <MetricRow label="Max Hop Depth" value={chainDetails.summary.maxHopDepth.toString()} />
                         <MetricRow label="Internal Nodes" value={chainDetails.summary.internalNodes.toString()} />
                         <MetricRow label="External Nodes" value={chainDetails.summary.externalNodes.toString()} />
-                        <MetricRow label="Seed Mule Nodes" value={chainDetails.summary.seedMuleNodes.toString()} color="text-red-400" />
-                        <MetricRow label="GT Mule Nodes" value={chainDetails.summary.gtMuleNodes.toString()} color="text-red-400" />
+                        <MetricRow label="Flagged accounts" value={chainDetails.summary.gtMuleNodes.toString()} color="text-red-400" />
                         <MetricRow label="Mule Ratio" value={(chainDetails.summary.muleRatio * 100).toFixed(1) + '%'} />
                         <MetricRow label="Flow Edges" value={chainDetails.summary.flowEdges.toString()} />
                         <MetricRow label="Total Flow" value={'$' + chainDetails.summary.totalFlowAmount.toLocaleString()} color="text-[#6FFAFF]" />
@@ -217,7 +216,7 @@ export default function MetadataPanel({ selectedNode, selectedChain }: MetadataP
                             <div className="mt-3 pt-3 border-t border-[#6FFAFF]/20">
                                 <div className="text-xs text-gray-400 mb-2">BGLR Cluster</div>
                                 <MetricRow label="Cluster Label" value={chainDetails.cluster.clusterLabel.toString()} />
-                                <MetricRow label="GT Mule Nodes" value={chainDetails.cluster.gtMuleNodes.toString()} />
+                                <MetricRow label="Flagged accounts" value={chainDetails.cluster.gtMuleNodes.toString()} />
                             </div>
                         )}
 
@@ -226,12 +225,7 @@ export default function MetadataPanel({ selectedNode, selectedChain }: MetadataP
                                 <div className="text-xs text-gray-400 mb-2">Mule Classification</div>
                                 <MetricRow label="Mule Score" value={chainDetails.muleClassification.muleScore.toFixed(6)} />
                                 <MetricRow
-                                    label="Is Mule Cluster"
-                                    value={chainDetails.muleClassification.isMuleCluster ? 'YES' : 'NO'}
-                                    color={chainDetails.muleClassification.isMuleCluster ? 'text-red-400' : 'text-green-400'}
-                                />
-                                <MetricRow
-                                    label="Confirmed Mule"
+                                    label="Review path"
                                     value={chainDetails.muleClassification.confirmedMuleChain ? 'YES' : 'NO'}
                                     color={chainDetails.muleClassification.confirmedMuleChain ? 'text-red-400' : 'text-green-400'}
                                 />

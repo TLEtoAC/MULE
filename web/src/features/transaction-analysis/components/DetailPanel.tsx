@@ -89,7 +89,7 @@ export default function DetailPanel({ node, transactions, onClose }: DetailPanel
 
                         {node.isMule && (
                             <div className="mt-3 p-3 bg-red-500/10 border border-red-500 rounded-lg text-red-400 text-sm font-semibold">
-                                ⚠️ Confirmed Mule Account
+                                ⚠️ Account flagged for review
                             </div>
                         )}
                     </div>

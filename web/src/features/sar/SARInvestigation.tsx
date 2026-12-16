@@ -146,11 +146,10 @@ function SARCard({ chain, index }: { chain: SARChain; index: number }) {
                   { label: 'Mule Score', value: meta.mule_score.toFixed(4) },
                   { label: 'Mule Ratio', value: (meta.mule_ratio * 100).toFixed(1) + '%' },
                   { label: 'Total Nodes', value: meta.total_nodes },
-                  { label: 'Mule Nodes', value: meta.gt_mule_nodes },
+                  { label: 'Flagged accounts', value: meta.gt_mule_nodes },
                   { label: 'Flow Amount', value: '₹' + meta.total_flow_amount.toLocaleString('en-IN', { maximumFractionDigits: 0 }) },
                   { label: 'Time Span', value: meta.time_span_hours.toFixed(1) + ' hrs' },
-                  { label: 'Mule Cluster', value: meta.is_mule_cluster ? 'YES' : 'NO' },
-                  { label: 'Confirmed Chain', value: meta.confirmed_mule_chain ? 'YES' : 'NO' },
+                  { label: 'Review path', value: meta.confirmed_mule_chain ? 'YES' : 'NO' },
                 ].map(stat => (
                   <div key={stat.label} className="bg-black/30 rounded-xl px-3 py-2.5 border border-white/5">
                     <div className="text-[9px] uppercase tracking-widest text-gray-500 mb-1">{stat.label}</div>
@@ -322,7 +321,7 @@ export default function SARInvestigation() {
           </h1>
           <p className="text-sm text-gray-500 mt-2 max-w-xl">
             Enter an Account ID to generate a comprehensive Suspicious Activity Report using
-            AI-powered RAG analysis of confirmed mule chains and AML regulatory context.
+            AI-powered RAG analysis of transaction paths and AML regulatory context.
           </p>
         </div>
 
@@ -441,7 +440,7 @@ export default function SARInvestigation() {
             <p className="text-[10px] uppercase tracking-widest text-gray-600 mb-2">How it works</p>
             <div className="flex flex-col sm:flex-row gap-4">
               {[
-                { step: '01', label: 'CSV Sync', desc: 'Latest BGLR confirmed mule chains are loaded into the RAG engine' },
+                { step: '01', label: 'CSV Sync', desc: 'Latest BGLR transaction paths are loaded into the RAG engine' },
                 { step: '02', label: 'RAG Retrieval', desc: 'Relevant AML legal documents (RBI guidelines, AML frameworks) are retrieved as context' },
                 { step: '03', label: 'LLM Analysis', desc: 'Gemini 2.5 Flash classifies the chain and generates a structured SAR report' },
               ].map(item => (

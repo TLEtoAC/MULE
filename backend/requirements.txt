@@ -6,7 +6,7 @@ networkx>=3.0.0
 torch
 torch_geometric
 hdbscan
-scikit-learn
+scikit-learn>=1.3
 sentence-transformers
 tf-keras
 protobuf>=4.25.3
