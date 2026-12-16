@@ -48,14 +48,14 @@ def load_all_data():
         
         # MARKOV results
         if os.path.exists(MARKOV_FILE):
-            data_cache['markov'] = pd.read_csv(MARKOV_FILE)
+            data_cache['markov'] = pd.read_csv(MARKOV_FILE, dtype={"account_id": str})
             print(f"✓ Loaded {len(data_cache['markov'])} Markov steady states")
         else:
             raise FileNotFoundError(f"Markov file not found: {MARKOV_FILE}")
         
         # BFS results
         if os.path.exists(BFS_PATHS_FILE):
-            data_cache['bfs_paths'] = pd.read_csv(BFS_PATHS_FILE)
+            data_cache['bfs_paths'] = pd.read_csv(BFS_PATHS_FILE, dtype={"src": str, "dst": str})
             print(f"✓ Loaded {len(data_cache['bfs_paths'])} BFS transaction paths")
         else:
             raise FileNotFoundError(f"BFS paths file not found: {BFS_PATHS_FILE}")
@@ -118,8 +118,11 @@ def run_pipeline_thread(job_id, input_csv):
     }
     
     try:
+        command = [sys.executable, 'run_pipeline_all.py', '--input', input_csv]
+        if os.getenv("MULE_MODEL"):
+            command.extend(["--model", os.environ["MULE_MODEL"]])
         process = subprocess.Popen(
-            [sys.executable, 'run_pipeline_all.py', '--input', input_csv],
+            command,
             cwd=BASE_DIR,
             stdout=subprocess.PIPE, 
             stderr=subprocess.STDOUT, 
@@ -291,7 +294,7 @@ def process_csv():
             if src_id not in nodes_dict:
                 nodes_dict[src_id] = {
                     'id': src_id,
-                    'label': row['src_gt_label'],
+                    'label': row.get('src_prediction', row.get('src_gt_label', 'unknown')),
                     'anomalyScore': float(row['src_anomaly']),
                     'isSeedMule': bool(row['src_is_seed_mule']),
                     'role': row['src_role'],
@@ -305,7 +308,7 @@ def process_csv():
             if dst_id not in nodes_dict:
                 nodes_dict[dst_id] = {
                     'id': dst_id,
-                    'label': row['dst_gt_label'],
+                    'label': row.get('dst_prediction', row.get('dst_gt_label', 'unknown')),
                     'anomalyScore': float(row['dst_anomaly']),
                     'isSeedMule': bool(row['dst_is_seed_mule']),
                     'role': row['dst_role'],
@@ -350,7 +353,7 @@ def process_csv():
                 'muleScore': float(row['mule_score']),
                 'isMuleCluster': bool(row['is_mule_cluster']),
                 'confirmedMuleChain': bool(row['confirmed_mule_chain']),
-                'gtMuleNodes': int(row['gt_mule_nodes']),
+                'gtMuleNodes': int(row.get('flagged_nodes', row.get('gt_mule_nodes', 0))),
                 'totalNodes': int(row['total_nodes']),
                 'muleRatio': float(row['mule_ratio']),
                 'totalFlowAmount': float(row['total_flow_amount']),
@@ -436,7 +439,7 @@ def get_chain_details(chain_id):
                 'internalNodes': int(chain_row['internal_nodes']),
                 'externalNodes': int(chain_row['external_nodes']),
                 'seedMuleNodes': int(chain_row['seed_mule_nodes']),
-                'gtMuleNodes': int(chain_row['gt_mule_nodes']),
+                'gtMuleNodes': int(chain_row.get('flagged_nodes', chain_row.get('gt_mule_nodes', 0))),
                 'muleRatio': float(chain_row['mule_ratio']),
                 'flowEdges': int(chain_row['flow_edges']),
                 'totalFlowAmount': float(chain_row['total_flow_amount']),
@@ -463,8 +466,8 @@ def get_chain_details(chain_id):
                 'dstHopDepth': int(path_row['dst_hop_depth']),
                 'srcIsSeedMule': bool(path_row['src_is_seed_mule']),
                 'dstIsSeedMule': bool(path_row['dst_is_seed_mule']),
-                'srcGtLabel': path_row['src_gt_label'],
-                'dstGtLabel': path_row['dst_gt_label'],
+                'srcGtLabel': path_row.get('src_prediction', path_row.get('src_gt_label', 'unknown')),
+                'dstGtLabel': path_row.get('dst_prediction', path_row.get('dst_gt_label', 'unknown')),
                 'srcAnomaly': float(path_row['src_anomaly']),
                 'dstAnomaly': float(path_row['dst_anomaly']),
                 'totalAmount': float(path_row['total_amount']),
@@ -480,7 +483,7 @@ def get_chain_details(chain_id):
             cluster_row = cluster_info.iloc[0]
             response['cluster'] = {
                 'clusterLabel': int(cluster_row['cluster_label']),
-                'gtMuleNodes': int(cluster_row['gt_mule_nodes']),
+                'gtMuleNodes': int(cluster_row.get('flagged_nodes', cluster_row.get('gt_mule_nodes', 0))),
                 'embeddings': [float(cluster_row[f'emb_{i}']) for i in range(8) if f'emb_{i}' in cluster_row]
             }
         
@@ -527,7 +530,7 @@ def get_account_details(account_id):
                 'pi_S4': float(row['pi_S4']),
                 'pi_S5': float(row['pi_S5'])
             },
-            'anomalyScore': 1.0 - float(row['pi_S1']),  # Computed as 1 - pi_S1
+            'anomalyScore': float(row.get('risk_score', 1.0 - row['pi_S1'])),
             'stateInterpretation': {
                 'S1': 'Normal activity',
                 'S2': 'Sudden inflow',
@@ -563,7 +566,7 @@ def get_statistics():
                 'totalAccounts': len(markov),
                 'muleAccounts': int(markov[markov['label'] == 'mule'].shape[0]) if 'label' in markov.columns else 0,
                 'normalAccounts': int(markov[markov['label'] == 'normal'].shape[0]) if 'label' in markov.columns else 0,
-                'avgAnomalyScore': float((1.0 - markov['pi_S1']).mean()),
+                'avgAnomalyScore': float(markov.get('risk_score', 1.0 - markov['pi_S1']).mean()),
                 'stateDistribution': {
                     'S1_avg': float(markov['pi_S1'].mean()),
                     'S2_avg': float(markov['pi_S2'].mean()),
@@ -579,7 +582,8 @@ def get_statistics():
                 'minChainSize': int(bfs_summary['total_nodes'].min()),
                 'avgHopDepth': float(bfs_summary['max_hop_depth'].mean()),
                 'maxHopDepth': int(bfs_summary['max_hop_depth'].max()),
-                'totalFlowAmount': float(bfs_summary['total_flow_amount'].sum()),
+                'totalFlowAmount': float(data_cache['bfs_paths'].drop_duplicates('event_id')['total_amount'].sum()
+                                         if 'event_id' in data_cache['bfs_paths'] else bfs_summary['total_flow_amount'].sum()),
                 'avgMuleRatio': float(bfs_summary['mule_ratio'].mean())
             },
             'bglr': {
@@ -605,7 +609,7 @@ def get_statistics():
 SAR_DIR    = os.path.join(BASE_DIR, "SAR")
 SAR_SCRIPT = os.path.join(SAR_DIR, "ragv3.py")
 # Read directly from BGLR2 output – no file copying
-BGLR2_CONFIRMED_MULES = os.path.join(BASE_DIR, "BGLR2", "results", "confirmed_mule_chains.csv")
+BGLR2_CONFIRMED_MULES = CONFIRMED_MULES_FILE
 
 sar_jobs = {}
 

@@ -107,3 +107,37 @@ class FusionTests(unittest.TestCase):
         b = fit_candidates(tables, y[:16], 1 - y[16:])
         self.assertEqual(a[0], b[0])
         self.assertEqual(a[1][a[0]][1], b[1][b[0]][1])
+
+
+class PipelineTests(unittest.TestCase):
+    def test_persisted_replay_and_dashboard(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        import pandas as pd
+        from backend import server
+        from run_pipeline_all import run
+        events, labels = fixture()
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / "input.csv"
+            events.join(labels, on="account_id").to_csv(path, index=False)
+            run(path, root, epochs=2)
+            events.to_csv(path, index=False)
+            replay = root / "replay"
+            run(path, replay, root / "results/detector.joblib")
+            before = pd.read_csv(root / "results/account_verdicts.csv")
+            after = pd.read_csv(replay / "results/account_verdicts.csv")
+            self.assertTrue(before.risk_score.equals(after.risk_score))
+            self.assertEqual(set(after.split), {"predict"})
+            files = dict(markov="markov_steady_states", bfs_paths="bfs_transaction_paths",
+                         bfs_summary="bfs_chain_summary", clusters="results/chain_clusters",
+                         confirmed_mules="results/confirmed_mule_chains")
+            cache = {k: pd.read_csv(replay / (v + ".csv"), dtype={"account_id": str})
+                     for k, v in files.items()}
+            with patch.object(server, "data_cache", cache):
+                client = server.app.test_client()
+                for endpoint in ["/chain/0", "/statistics", "/account/1"]:
+                    response = client.get(endpoint)
+                    self.assertEqual(response.status_code, 200, response.data)
+                self.assertEqual(client.post("/process").status_code, 200)

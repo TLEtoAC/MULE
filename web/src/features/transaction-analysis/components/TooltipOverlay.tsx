@@ -37,7 +37,7 @@ export default function TooltipOverlay({ hoveredElement }: TooltipOverlayProps) 
                         {node.isMule && (
                             <>
                                 <span className="text-red-400 col-span-2 font-semibold mt-1">
-                                    ⚠️ Confirmed Mule Account
+                                    ⚠️ Account flagged for review
                                 </span>
                             </>
                         )}

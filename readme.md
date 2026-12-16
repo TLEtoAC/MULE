@@ -19,19 +19,18 @@
 
 ```
 MULE/
-├── MARKOV/               # Stage 1 – Markov steady-state computation
-├── BFS/                  # Stage 2 – BFS multi-hop chain tracer
-├── BGLR2/                # Stage 3 – GNN + clustering + mule scoring
-│   └── results/          # ← confirmed_mule_chains.csv written here
+├── detection/            # Active detector and benchmark
+├── MARKOV/               # Markov helpers and baseline
+├── BFS/                  # Historical tracer
+├── BGLR2/                # Historical graph pipeline
+├── results/              # Generated account, chain and model outputs
 ├── SAR/                  # RAG-based SAR report generator
-│   ├── ragv3.py          # Main RAG script (reads BGLR2/results directly)
+│   ├── ragv3.py          # Main RAG script (reads results directly)
 │   ├── legal_docs/       # AML/KYC PDF context documents
 │   └── requirements.txt
 ├── backend/              # Flask API server (port 5001)
 │   └── requirements.txt
 ├── web/                  # React/Vite frontend (port 3001)
-├── requirements.txt      # Root – pipeline deps (Markov, BFS, BGLR2)
-├── run_pipeline.sh       # One-shot pipeline runner (bash)
 └── run_pipeline_all.py   # One-shot pipeline runner (Python)
 ```
 
@@ -57,26 +56,13 @@ git clone <repo-url>
 cd MULE
 ```
 
-### 2. Pipeline dependencies (Markov + BFS + BGLR2)
-
-The root `requirements.txt` covers all three pipeline stages.
+### 2. Pipeline dependencies
 
 ```bash
-# Create and activate a virtual environment (recommended)
 python -m venv venv
-source venv/bin/activate        # Windows: venv\Scripts\activate
-
-pip install -r requirements.txt
-
-# PyTorch Geometric needs extra index URLs for your CUDA/CPU build:
-pip install torch-geometric torch-scatter torch-sparse \
-    -f https://data.pyg.org/whl/torch-$(python -c "import torch; print(torch.__version__)").html
+source venv/bin/activate
+python -m pip install -r detection/requirements.txt
 ```
-
-> **Tip:** BGLR2 ships its own `BGLR2/requirements.txt` with pinned versions — use it if you hit dependency conflicts:
-> ```bash
-> pip install -r BGLR2/requirements.txt
-> ```
 
 ### 3. Backend API dependencies
 
@@ -114,55 +100,16 @@ cd ..
 
 ## Running the Classification Pipeline
 
-### Input data
-
-Place your transactions CSV in the project root as:
-```
-synthetic_mule_transactions.csv
-```
-
-### Option A – Bash (recommended)
+Use one statement per row with account_id, counterparty, direction (in or out), amount and timestamp. The synthetic sender and receiver aliases mean statement owner and counterparty in both directions. Training also requires a consistent binary label per owner and at least five accounts per class.
 
 ```bash
-chmod +x run_pipeline.sh
-./run_pipeline.sh
+python run_pipeline_all.py --input labelled.csv
+python run_pipeline_all.py --input unlabelled.csv --model results/detector.joblib --output replay
 ```
 
-### Option B – Python
+Use only trusted model files. Set MULE_MODEL to an absolute trusted bundle path for prediction-only backend uploads. Without it the backend trains on each labelled upload. The default output directory feeds the dashboard. Use separate output directories for concurrent CLI runs.
 
-```bash
-python run_pipeline_all.py
-```
-
-### Option C – Run stages individually
-
-```bash
-# Stage 1 – Markov steady-state computation
-python MARKOV/markov_2nd.py
-
-# Stage 2 – BFS multi-hop chain tracer
-python BFS/bfs2.py
-
-# Stage 3 – GNN clustering + mule scoring
-python BGLR2/run_pipeline.py \
-    --tx_csv bfs_transaction_paths.csv \
-    --summary_csv bfs_chain_summary.csv \
-    --output_dir results/ \
-    --epochs 100 \
-    --method hdbscan
-```
-
-### Pipeline outputs
-
-| File | Description |
-|---|---|
-| `markov_steady_states.csv` | Per-account Markov steady states |
-| `bfs_transaction_paths.csv` | Multi-hop edge traversal paths |
-| `bfs_chain_summary.csv` | Chain-level aggregated metrics |
-| `results/chain_clusters.csv` | GNN cluster assignments |
-| `results/confirmed_mule_chains.csv` | Final scored mule chains ← **used by SAR** |
-
----
+See the [phase results, limitations and reproduction commands](detection/README.md).
 
 ## Running the Web Platform
 
@@ -197,7 +144,7 @@ The **SAR Intel** button in the navbar opens the investigation page.
 1. Enter an Account ID (must appear in `results/confirmed_mule_chains.csv`)
 2. Click **Generate SAR Report**
 3. The backend calls `SAR/ragv3.py` which:
-   - Loads `BGLR2/results/confirmed_mule_chains.csv` directly
+   - Loads `results/confirmed_mule_chains.csv` directly
    - Retrieves AML legal context from `SAR/legal_docs/` via FAISS
    - Calls Gemini 2.5 Flash to classify and generate the SAR
 4. The report renders in structured sections — click **Download PDF** to export

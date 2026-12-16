@@ -177,8 +177,8 @@ export default function TransactionAnalysis() {
             const partOfChain = node.chains && node.chains.length > 0;
             setSearchResult({
                 found: true,
-                isMule: node.isMule || partOfChain || false,
-                message: node.isMule ? 'Confirmed Mule Account!' : (partOfChain ? 'Present in Mule Chain!' : 'Normal Account')
+                isMule: node.isMule || false,
+                message: node.isMule ? 'Account flagged for review!' : (partOfChain ? 'On a transaction path' : 'Normal Account')
             });
         } else {
             setSearchResult({
