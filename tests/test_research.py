@@ -24,3 +24,26 @@ class AuditTests(unittest.TestCase):
         report = audit(*sample(), "network", epochs=1)
         self.assertEqual(len(report["results"]), 8)
         self.assertEqual(len(report["importance"]), 66)
+
+
+class AdaptiveTests(unittest.TestCase):
+    def test_no_future_in_personal_history(self):
+        import numpy as np
+        from detection.adaptive import adaptive_limits
+        x = np.array([[5, 2, 1]]*8)
+        a = adaptive_limits(x, [100, 100, 10], None, (7, 30, 90))
+        x[-1] = [99999, 999, 20]
+        b = adaptive_limits(x, [100, 100, 10], None, (7, 30, 90))
+        np.testing.assert_array_equal(a, b)
+        self.assertEqual(a[0, 0], 100)
+        self.assertLess(a[0, -1], 100)
+
+    def test_legacy_thresholds_and_peer_replay(self):
+        from detection.behaviour import behaviour
+        e, y = sample()
+        rows = [e.assign(timestamp=e.timestamp + pd.Timedelta(days=i)) for i in range(8)]
+        frame = pd.concat(rows)
+        for adaptive in (False, True):
+            features, limits = behaviour(frame, y.index, adaptive=adaptive)
+            self.assertEqual("D_peers" in limits, adaptive)
+            self.assertTrue(features.equals(behaviour(frame, limits=limits)[0]))
