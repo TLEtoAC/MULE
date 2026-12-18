@@ -12,10 +12,10 @@ from detection.fusion import detect
 from detection.output import review_tables
 
 
-def run(path, output, model=None, epochs=30):
+def run(path, output, model=None, epochs=30, adaptive=False):
     events, labels = transactions(path)
     bundle = joblib.load(model) if model else None
-    fitted, report, markov, verdict, graph, z = detect(events, labels, bundle, epochs)
+    fitted, report, markov, verdict, graph, z = detect(events, labels, bundle, epochs, adaptive=adaptive)
     paths, summary, clusters, confirmed = review_tables(graph, z, verdict)
     markov["label"] = np.where(verdict.bglr_pred, "mule", "normal")
     markov["risk_score"] = verdict.risk_score
@@ -42,6 +42,9 @@ if __name__ == "__main__":
     parser.add_argument("--input", required=True, type=Path)
     parser.add_argument("--output", type=Path, default=Path(__file__).resolve().parent)
     parser.add_argument("--model", type=Path, help="Trusted detector.joblib for prediction only")
+    parser.add_argument("--adaptive", action="store_true", help="Use peer and rolling baselines during training")
     args = parser.parse_args()
+    if args.model and args.adaptive:
+        parser.error("A saved model already defines its thresholds")
     torch.set_num_threads(1)
-    run(args.input, args.output, args.model)
+    run(args.input, args.output, args.model, adaptive=args.adaptive)

@@ -1,5 +1,7 @@
 # Account risk assessment
 
+See [Phases 6–11](GENERALISATION.md) for whole-file tests, adaptive settings and failure cases. The benchmark below records the earlier single-file methodology.
+
 The runner scores each statement owner. External counterparties provide context only.
 Use the same observation period and population coverage for training and scoring where possible.
 

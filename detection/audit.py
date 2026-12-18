@@ -41,10 +41,10 @@ def network_split(events, labels):
     return min(candidates, key=lambda row: row[0])[1:]
 
 
-def matrix(events, fitted=None, epochs=30):
+def matrix(events, fitted=None, epochs=30, adaptive=True):
     """Build a snapshot independently. Reuse training thresholds and encoder on test."""
     limits, state = fitted or (None, None)
-    x, limits = behaviour(events, events.account_id.unique(), limits)
+    x, limits = behaviour(events, events.account_id.unique(), limits, adaptive=adaptive)
     graph = TemporalGraph(events)
     z, state = encode(graph, x, state, epochs)
     full = x.join(graph.features(x.index)).join(z).join(context(graph, z, x.index))
@@ -61,7 +61,7 @@ def variants(x):
                 behaviour_graph=x.columns[:42].append(graph), graph=x.columns)
 
 
-def audit(events, labels, mode, epochs=30):
+def audit(events, labels, mode, epochs=30, adaptive=False):
     if mode == "future":
         cutoff = events.timestamp.quantile(.7)
         first = events[events.timestamp < cutoff]
@@ -70,7 +70,7 @@ def audit(events, labels, mode, epochs=30):
         i, j = network_split(events, labels) if mode == "network" else split(labels)
         first = events[events.account_id.isin(i)]
         later = events[events.account_id.isin(j)]
-    train, fitted = matrix(first, epochs=epochs)
+    train, fitted = matrix(first, epochs=epochs, adaptive=adaptive)
     test, _ = matrix(later, fitted)
     y, target = labels.loc[train.index], labels.loc[test.index]
     if min(y.nunique(), target.nunique()) < 2 or y.value_counts().min() < 2:
@@ -93,6 +93,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("csv")
     parser.add_argument("--mode", choices=["account", "network", "future"], default="account")
+    parser.add_argument("--adaptive", action="store_true")
     args = parser.parse_args()
     torch.set_num_threads(1)
-    print(json.dumps(audit(*transactions(args.csv), args.mode), indent=2))
+    print(json.dumps(audit(*transactions(args.csv), args.mode, adaptive=args.adaptive), indent=2))
