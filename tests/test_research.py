@@ -110,3 +110,43 @@ class ClassifierTests(unittest.TestCase):
         result = detect(e, bundle=bundle)[3]
         self.assertIn("global_feature_1", result)
         self.assertNotIn("contribution_1", result)
+
+
+class CalibrationTests(unittest.TestCase):
+    def test_worst_case_threshold_including_ties(self):
+        from detection.calibration import select_cutoff
+        from sklearn.metrics import fbeta_score
+        y = pd.Series([0, 1, 1, 0, 1, 0])
+        p = pd.Series([.6, .7, .7, .1, .4, .3])
+        groups = pd.Series(["a"]*3 + ["b"]*3)
+        t, quality, local = select_cutoff(y, p, groups)
+        self.assertEqual(t, .4)
+        self.assertEqual(set(local), {"a", "b"})
+        for key in quality:
+            idx = groups == key
+            self.assertAlmostEqual(quality[key], fbeta_score(y[idx], p[idx] >= t, beta=2))
+
+    def test_constant_probability_fallback(self):
+        from detection.calibration import calibrate
+        self.assertIsNone(calibrate([0, 1, 0, 1], [.5]*4))
+
+    def test_outer_labels_cannot_change_calibration(self):
+        from detection.cohorts import compare
+        inputs = cohorts()
+        e, y = inputs.pop("0")
+        a, first = compare(inputs, 1, ("logistic",), (e, y))
+        b, second = compare(inputs, 1, ("logistic",), (e, 1-y))
+        self.assertEqual(a["choice"], b["choice"])
+        for k in first:
+            self.assertEqual(first[k]["calibrated_cutoff"], second[k]["calibrated_cutoff"])
+            self.assertEqual(first[k]["validation"], second[k]["validation"])
+
+    def test_calibration_is_opt_in_for_pooled_models(self):
+        from detection.cohorts import train
+        data = cohorts()
+        bundle = train(data, 1, ("logistic",))
+        self.assertTrue(all(record[2] is None for record in bundle["models"].values()))
+        other = train(data, 1, ("logistic",), apply_calibration=True)
+        self.assertTrue(other["calibration_requested"])
+        self.assertEqual(bundle["choice"], other["choice"])
+        self.assertEqual(bundle["models"]["flow"][1], other["models"]["flow"][1])
