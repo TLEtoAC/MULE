@@ -66,7 +66,7 @@ def detect(events, labels=None, bundle=None, epochs=30):
         bundle = dict(limits=limits, encoder=state, choice=choice, models=models)
     choice = bundle["choice"]
     model, cutoff, calibration = bundle["models"][choice]
-    x = tables[choice]
+    x = tables[choice.split(":")[0]]
     p = model.predict_proba(x)[:, 1]
     score = calibration.predict_proba(logit(p))[:, 1] if calibration else p
     threshold = calibration.predict_proba(logit([cutoff]))[0, 1] if calibration else cutoff
@@ -78,10 +78,16 @@ def detect(events, labels=None, bundle=None, epochs=30):
     verdict = pd.DataFrame(dict(markov_pred=markov.predicted_mule, bglr_pred=p >= cutoff,
                                 risk_score=score, threshold=threshold, model=choice), index=x.index)
     verdict["split"] = np.where(x.index.isin(test), "test", "train") if training else "predict"
-    # Contributions on the classifier's raw log-odds scale, before calibration.
-    contributions = model[0].transform(x) * model[1].coef_[0]
-    for i in range(3):
-        order = np.argsort(-contributions, axis=1)[:, i]
-        verdict[f"feature_{i+1}"] = x.columns[order]
-        verdict[f"contribution_{i+1}"] = contributions[np.arange(len(x)), order]
+    if ":" in choice:
+        # Tree importance is global, never present it as a local explanation.
+        top = np.argsort(-np.asarray(model.feature_importances_))[:3]
+        for i, column in enumerate(top, 1):
+            verdict[f"global_feature_{i}"] = x.columns[column]
+    else:
+        contributions = model[0].transform(x) * model[1].coef_[0]
+        ranking = np.argsort(-contributions, axis=1)
+        for i in range(3):
+            order = ranking[:, i]
+            verdict[f"feature_{i+1}"] = x.columns[order]
+            verdict[f"contribution_{i+1}"] = contributions[np.arange(len(x)), order]
     return bundle, report, markov, verdict, graph, z
