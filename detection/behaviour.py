@@ -10,6 +10,7 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
 from MARKOV.markov_2nd import compute_steady_state
+from detection.adaptive import fit_peers, adaptive_limits
 from detection.evaluation import metrics, transactions
 
 
@@ -56,19 +57,29 @@ def sequence_features(x, limits):
     return result
 
 
-def behaviour(events, train=None, limits=None):
+def behaviour(events, train=None, limits=None, adaptive=True):
     fitted = {} if limits is None else limits.copy()
     tables = []
     for freq, prefix in [("W", ""), ("D", "daily_")]:
         periods = aggregate(events, freq)
         if freq not in fitted:
             fitted[freq] = periods.loc[periods.index.get_level_values(0).isin(train)].quantile(.85).values
-        rows = {}
+        groups = {}
         for account, group in periods.groupby(level=0):
             g = group.droplevel(0)
             # Exclude periods before the first observation of this account.
             calendar = pd.period_range(g.index.min(), g.index.max(), freq=freq)
-            rows[account] = sequence_features(g.reindex(calendar, fill_value=0).values, fitted[freq])
+            groups[account] = g.reindex(calendar, fill_value=0).values
+        windows = (7, 30, 90) if freq == "D" else (1, 4, 13)
+        key = freq + "_peers"
+        if limits is None and adaptive:
+            fitted[key] = fit_peers((groups[a] for a in pd.unique(np.asarray(train))), windows)
+        rows = {}
+        for account, x in groups.items():
+            cutoff = fitted[freq]
+            if key in fitted:
+                cutoff = adaptive_limits(x, cutoff, fitted[key], windows)
+            rows[account] = sequence_features(x, cutoff)
         tables.append(pd.DataFrame.from_dict(rows, orient="index").add_prefix(prefix))
     return pd.concat(tables, axis=1).rename_axis("account_id"), fitted
 
