@@ -95,3 +95,18 @@ class CohortTests(unittest.TestCase):
         target, _ = inputs.pop("0")
         bundle = train(inputs, epochs=1)
         self.assertEqual(len(detect(target, bundle=bundle)[3]), 30)
+
+
+class ClassifierTests(unittest.TestCase):
+    def test_forest_replay_and_external_isolation(self):
+        from detection.cohorts import compare
+        from detection.fusion import detect
+        inputs = cohorts()
+        e, y = inputs.pop("0")
+        bundle, report = compare(inputs, 1, ("logistic", "forest"), (e, y))
+        self.assertEqual(len(report), 6)
+        self.assertEqual(set(report["graph:forest"]["validation"]), {"1", "2"})
+        bundle["choice"] = "graph:forest"
+        result = detect(e, bundle=bundle)[3]
+        self.assertIn("global_feature_1", result)
+        self.assertNotIn("contribution_1", result)
