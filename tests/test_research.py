@@ -60,3 +60,38 @@ class ScenarioTests(unittest.TestCase):
         self.assertTrue(frame.timestamp.is_monotonic_increasing)
         self.assertTrue((frame.amount > 0).all())
         self.assertFalse(set(frame.account_id) & set(generate(50, .1, 100).account_id))
+
+
+def cohorts():
+    from detection.scenarios import generate
+    result = {}
+    for i in range(3):
+        frame = generate(30, .3, i, 30)
+        result[str(i)] = frame.drop(columns="label"), frame.groupby("account_id").label.first()
+    return result
+
+
+class CohortTests(unittest.TestCase):
+    def test_reject_overlap(self):
+        from detection.cohorts import audit_sources
+        inputs = cohorts()
+        audit_sources(inputs)
+        inputs["copy"] = inputs["0"]
+        with self.assertRaisesRegex(ValueError, "share"):
+            audit_sources(inputs)
+        e, y = inputs["0"]
+        inputs["copy"] = e.assign(account_id="prefix"+e.account_id, counterparty="prefix"+e.counterparty), y
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            audit_sources(inputs)
+
+    def test_whole_file_and_replay(self):
+        from detection.cohorts import experiment, train
+        from detection.fusion import detect
+        inputs = cohorts()
+        report = experiment(inputs, epochs=1)
+        self.assertEqual(len(report), 3)
+        for fold in report.values():
+            self.assertEqual(fold["evaluation"]["graph"]["held_out"]["accounts"], 30)
+        target, _ = inputs.pop("0")
+        bundle = train(inputs, epochs=1)
+        self.assertEqual(len(detect(target, bundle=bundle)[3]), 30)

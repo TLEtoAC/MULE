@@ -27,6 +27,8 @@ def fit_candidates(tables, y, test):
         report[name] = dict(cv_f2=quality)
     # Prefer the simpler candidate on ties. Never use held-out results to select.
     choice = max(report, key=lambda key: report[key]["cv_f2"])
+    if test is None:
+        return choice, models, report
     for name, x in tables.items():
         model, threshold, _ = models[name]
         p = model.predict_proba(x.loc[test.index])[:, 1]
