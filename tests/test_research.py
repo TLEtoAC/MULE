@@ -47,3 +47,16 @@ class AdaptiveTests(unittest.TestCase):
             features, limits = behaviour(frame, y.index, adaptive=adaptive)
             self.assertEqual("D_peers" in limits, adaptive)
             self.assertTrue(features.equals(behaviour(frame, limits=limits)[0]))
+
+
+class ScenarioTests(unittest.TestCase):
+    def test_seed_prevalence_and_schema(self):
+        from detection.scenarios import generate
+        frame = generate(50, .1, 99, days=30)
+        self.assertTrue(frame.equals(generate(50, .1, 99, days=30)))
+        self.assertEqual(frame.account_id.nunique(), 50)
+        self.assertEqual(frame.groupby("account_id").label.first().sum(), 5)
+        self.assertEqual(frame.groupby("account_id").label.nunique().max(), 1)
+        self.assertTrue(frame.timestamp.is_monotonic_increasing)
+        self.assertTrue((frame.amount > 0).all())
+        self.assertFalse(set(frame.account_id) & set(generate(50, .1, 100).account_id))
