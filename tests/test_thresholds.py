@@ -15,3 +15,20 @@ class PopulationTests(unittest.TestCase):
         self.assertEqual(result["daily_uniform"], 1)
         self.assertEqual(result["single_period"], 1)
         self.assertEqual(result["score_mean"], .3)
+
+
+class CutoffTests(unittest.TestCase):
+    def test_two_groups(self):
+        from detection.thresholds import choose
+        snap = dict(scores=np.r_[np.linspace(.1, .2, 100), np.linspace(.8, .9, 100)], original=.7)
+        for method in ("otsu", "gmm"):
+            t, fallback = choose(snap, method)
+            self.assertIsNone(fallback)
+            self.assertTrue(.2 < t < .8)
+        self.assertTrue(.85 < choose(snap, "percentile")[0] < .9)
+        self.assertTrue(.88 < choose(snap, "evt")[0] < .91)
+
+    def test_constant_fallback(self):
+        from detection.thresholds import METHODS, choose
+        for method in METHODS:
+            self.assertEqual(choose(dict(scores=np.ones(100), original=.6), method)[0], .6)

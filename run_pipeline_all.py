@@ -10,15 +10,16 @@ import torch
 from detection.evaluation import transactions
 from detection.fusion import detect
 from detection.output import review_tables
+from detection.thresholds import METHODS
 
 
-def run(path, output, model=None, epochs=30, adaptive=False, retune=False, profile=False):
+def run(path, output, model=None, epochs=30, adaptive=False, retune=False, profile=False, method="fixed"):
     if retune and model and Path(model).resolve() == (output / "results/adapted.joblib").resolve():
         raise ValueError("Use a separate output directory to preserve the source model")
     events, labels = transactions(path)
     bundle = joblib.load(model) if model else None
     snapshot = {} if profile else None
-    fitted, report, markov, verdict, graph, z = detect(events, labels, bundle, epochs, adaptive=adaptive, retune=retune, snapshot=snapshot)
+    fitted, report, markov, verdict, graph, z = detect(events, labels, bundle, epochs, adaptive=adaptive, retune=retune, snapshot=snapshot, method=method)
     paths, summary, clusters, confirmed = review_tables(graph, z, verdict)
     markov["label"] = np.where(verdict.bglr_pred, "mule", "normal")
     markov["risk_score"] = verdict.risk_score
@@ -52,10 +53,13 @@ if __name__ == "__main__":
     parser.add_argument("--adaptive", action="store_true", help="Use peer and rolling baselines during training")
     parser.add_argument("--retune", action="store_true", help="Tune frozen cutoff on labelled target accounts")
     parser.add_argument("--profile", action="store_true", help="Write label-free population summaries")
+    parser.add_argument("--threshold", choices=METHODS, default="fixed")
     args = parser.parse_args()
+    if args.threshold != "fixed" and (not args.model or args.retune):
+        parser.error("Dynamic cutoffs require --model without --retune")
     if args.retune and not args.model:
         parser.error("--retune requires --model")
     if args.model and args.adaptive:
         parser.error("A saved model already defines its thresholds")
     torch.set_num_threads(1)
-    run(args.input, args.output, args.model, adaptive=args.adaptive, retune=args.retune, profile=args.profile)
+    run(args.input, args.output, args.model, adaptive=args.adaptive, retune=args.retune, profile=args.profile, method=args.threshold)

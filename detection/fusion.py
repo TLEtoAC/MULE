@@ -52,8 +52,10 @@ def tune_target(labels, raw, original):
                               tuning_accounts=len(tune))
 
 
-def detect(events, labels=None, bundle=None, epochs=30, adaptive=False, retune=False, snapshot=None):
+def detect(events, labels=None, bundle=None, epochs=30, adaptive=False, retune=False, snapshot=None, method="fixed"):
     training = bundle is None
+    if method != "fixed" and (training or retune):
+        raise ValueError("Dynamic cutoffs require frozen prediction without retuning")
     if training and retune:
         raise ValueError("Target tuning requires a frozen source model")
     if training:
@@ -86,10 +88,17 @@ def detect(events, labels=None, bundle=None, epochs=30, adaptive=False, retune=F
     model, cutoff, calibration = bundle["models"][choice]
     x = tables[choice.split(":")[0]]
     p = model.predict_proba(x)[:, 1]
+    if method != "fixed" and snapshot is None:
+        snapshot = {}
     if snapshot is not None:
         from detection.population import profile
         snapshot.update(profile=profile(events, base, flow, p),
                         scores=pd.Series(p, index=x.index), original=float(cutoff))
+    if method != "fixed":
+        from detection.thresholds import choose
+        cutoff, fallback = choose(snapshot, method)
+        report["threshold_policy"] = dict(method=method, original=snapshot["original"],
+                                          raw_cutoff=cutoff, fallback=fallback)
     if retune:
         cutoff, tune, report[choice] = tune_target(labels, pd.Series(p, index=x.index), cutoff)
         bundle = {**bundle, "models": {**bundle["models"], choice: (model, cutoff, calibration)}}
