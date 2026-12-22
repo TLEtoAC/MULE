@@ -13,6 +13,8 @@ from detection.output import review_tables
 
 
 def run(path, output, model=None, epochs=30, adaptive=False, retune=False):
+    if retune and model and Path(model).resolve() == (output / "results/adapted.joblib").resolve():
+        raise ValueError("Use a separate output directory to preserve the source model")
     events, labels = transactions(path)
     bundle = joblib.load(model) if model else None
     fitted, report, markov, verdict, graph, z = detect(events, labels, bundle, epochs, adaptive=adaptive, retune=retune)
@@ -43,7 +45,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", required=True, type=Path)
     parser.add_argument("--output", type=Path, default=Path(__file__).resolve().parent)
-    parser.add_argument("--model", type=Path, help="Trusted detector.joblib for prediction only")
+    parser.add_argument("--model", type=Path, help="Trusted bundle for prediction or explicit cutoff adjustment")
     parser.add_argument("--adaptive", action="store_true", help="Use peer and rolling baselines during training")
     parser.add_argument("--retune", action="store_true", help="Tune frozen cutoff on labelled target accounts")
     args = parser.parse_args()
