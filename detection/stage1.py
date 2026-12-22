@@ -23,3 +23,36 @@ def event_features(events):
             log_entries=np.log1p(len(group)),
         )
     return pd.DataFrame.from_dict(rows, orient="index").rename_axis("account_id")
+
+
+def paths(events, frequency, limits):
+    from detection.behaviour import aggregate
+
+    for owner, frame in aggregate(events, frequency).groupby(level=0):
+        group = frame.droplevel(0)
+        calendar = pd.period_range(group.index.min(), group.index.max(), freq=frequency)
+        x = group.reindex(calendar, fill_value=0).to_numpy()
+        yield owner, x, limits[frequency]
+
+
+def counts(states, size):
+    pairs = states[:-1] * size + states[1:]
+    return np.bincount(pairs, minlength=size**2).reshape(size, size)
+
+
+def remaining_tpm(x, limits):
+    a, b, n = x.T
+    states = np.select([n == 0, a > limits[0], b > limits[1], n > limits[2]],
+                       [4, 1, 2, 3], default=0)
+    matrix = counts(states, 5)
+    p = (matrix + .2) / (matrix.sum(axis=1, keepdims=True) + 1)
+    existing = {"52", "23", "35", "24", "45", "11", "55"}
+    return {f"p{i+1}{j+1}": p[i, j] for i, j in np.ndindex(p.shape)
+            if f"{i+1}{j+1}" not in existing}
+
+
+def select_transitions(frame, y, maximum=12):
+    """Rank additional cells by absolute point-biserial correlation on training owners."""
+    train = frame.loc[y.index]
+    scores = train.loc[:, train.nunique() > 1].corrwith(y).abs().dropna()
+    return scores.sort_values(ascending=False, kind="stable").head(maximum).index.tolist()
