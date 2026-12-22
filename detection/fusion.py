@@ -52,7 +52,7 @@ def tune_target(labels, raw, original):
                               tuning_accounts=len(tune))
 
 
-def detect(events, labels=None, bundle=None, epochs=30, adaptive=False, retune=False):
+def detect(events, labels=None, bundle=None, epochs=30, adaptive=False, retune=False, snapshot=None):
     training = bundle is None
     if training and retune:
         raise ValueError("Target tuning requires a frozen source model")
@@ -86,6 +86,10 @@ def detect(events, labels=None, bundle=None, epochs=30, adaptive=False, retune=F
     model, cutoff, calibration = bundle["models"][choice]
     x = tables[choice.split(":")[0]]
     p = model.predict_proba(x)[:, 1]
+    if snapshot is not None:
+        from detection.population import profile
+        snapshot.update(profile=profile(events, base, flow, p),
+                        scores=pd.Series(p, index=x.index), original=float(cutoff))
     if retune:
         cutoff, tune, report[choice] = tune_target(labels, pd.Series(p, index=x.index), cutoff)
         bundle = {**bundle, "models": {**bundle["models"], choice: (model, cutoff, calibration)}}
