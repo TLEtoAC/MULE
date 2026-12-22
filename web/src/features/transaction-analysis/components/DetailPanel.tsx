@@ -50,7 +50,7 @@ export default function DetailPanel({ node, transactions, onClose }: DetailPanel
                     animate={{ x: 0, opacity: 1 }}
                     exit={{ x: 400, opacity: 0 }}
                     transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-                    className="fixed right-0 top-0 h-full w-[400px] bg-black/90 backdrop-blur-md border-l border-[#6FFAFF]/30 shadow-2xl z-50 overflow-hidden flex flex-col"
+                    className="absolute right-0 top-0 h-full w-full max-w-[400px] bg-black/90 backdrop-blur-md border-l border-[#6FFAFF]/30 shadow-2xl z-50 overflow-hidden flex flex-col"
                 >
                     {/* Header */}
                     <div className="p-6 border-b border-[#6FFAFF]/30">
