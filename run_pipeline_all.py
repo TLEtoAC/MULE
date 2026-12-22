@@ -12,10 +12,10 @@ from detection.fusion import detect
 from detection.output import review_tables
 
 
-def run(path, output, model=None, epochs=30, adaptive=False):
+def run(path, output, model=None, epochs=30, adaptive=False, retune=False):
     events, labels = transactions(path)
     bundle = joblib.load(model) if model else None
-    fitted, report, markov, verdict, graph, z = detect(events, labels, bundle, epochs, adaptive=adaptive)
+    fitted, report, markov, verdict, graph, z = detect(events, labels, bundle, epochs, adaptive=adaptive, retune=retune)
     paths, summary, clusters, confirmed = review_tables(graph, z, verdict)
     markov["label"] = np.where(verdict.bglr_pred, "mule", "normal")
     markov["risk_score"] = verdict.risk_score
@@ -28,10 +28,12 @@ def run(path, output, model=None, epochs=30, adaptive=False):
     clusters.to_csv(results / "chain_clusters.csv", index=False)
     confirmed.to_csv(results / "confirmed_mule_chains.csv", index=False)
     verdict.to_csv(results / "account_verdicts.csv")
-    if not model:
+    if retune:
+        joblib.dump(fitted, results / "adapted.joblib")
+    elif not model:
         joblib.dump(fitted, results / "detector.joblib")
     metadata = dict(selected=fitted["choice"], evaluation=report,
-                    mode="predict" if model else "train")
+                    mode="retune" if retune else "predict" if model else "train")
     (results / "metrics.json").write_text(json.dumps(metadata, indent=2))
     print(json.dumps(metadata))
     print("PIPELINE COMPLETED SUCCESSFULLY")
@@ -43,8 +45,11 @@ if __name__ == "__main__":
     parser.add_argument("--output", type=Path, default=Path(__file__).resolve().parent)
     parser.add_argument("--model", type=Path, help="Trusted detector.joblib for prediction only")
     parser.add_argument("--adaptive", action="store_true", help="Use peer and rolling baselines during training")
+    parser.add_argument("--retune", action="store_true", help="Tune frozen cutoff on labelled target accounts")
     args = parser.parse_args()
+    if args.retune and not args.model:
+        parser.error("--retune requires --model")
     if args.model and args.adaptive:
         parser.error("A saved model already defines its thresholds")
     torch.set_num_threads(1)
-    run(args.input, args.output, args.model, adaptive=args.adaptive)
+    run(args.input, args.output, args.model, adaptive=args.adaptive, retune=args.retune)
