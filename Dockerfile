@@ -16,12 +16,13 @@ WORKDIR /app
 FROM base AS deps
 
 COPY backend/requirements.txt /tmp/requirements.txt
+COPY SAR/requirements.txt /tmp/sar-requirements.txt
 
 # Install PyTorch (CPU-only for smaller image; swap index URL for GPU if needed)
 RUN pip install --upgrade pip && \
     pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu && \
     pip install --no-cache-dir torch_geometric && \
-    pip install --no-cache-dir -r /tmp/requirements.txt && \
+    pip install --no-cache-dir -r /tmp/requirements.txt -r /tmp/sar-requirements.txt && \
     pip install --no-cache-dir gunicorn
 
 # --- Stage 3: Final runtime image ---------------------------------------------

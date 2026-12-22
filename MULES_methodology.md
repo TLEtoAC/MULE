@@ -1,3 +1,5 @@
+> Historical pipeline overview. For the current account detector and transfer results see [Generalisation](detection/GENERALISATION.md).
+
 # DETECTRA — MULE Classification & SAR Intelligence Platform
 ## Complete Methodology: From Raw Data to Working System
 
@@ -101,7 +103,7 @@ Legal documentation     →  RAG-based SAR generation
                             │
                     ┌───────▼────────┐
                     │  STAGE 5       │
-                    │  SAR RAG       │  FAISS + Gemini 2.5 Flash
+                    │  SAR RAG       │  FAISS + Groq
                     │  ragv3.py      │  → legal-grade SAR report
                     └───────┬────────┘
                             │
@@ -746,7 +748,7 @@ markov_steady_states.csv
         │     total_nodes, mule_ratio, total_flow_amount, dominant_flow)
         │
         ▼ [SAR/ragv3.py] (triggered per account_id)
-             FAISS retrieval + Gemini 2.5 Flash
+             FAISS retrieval + Groq
              ▼
         JSON SAR report → Flask API → React frontend → PDF download
 ```
@@ -813,7 +815,7 @@ Regulators cannot act on a CSV file with anomaly scores. They need:
 | Spiral | TX graph + chain membership | Depth-decayed BFS scoring | MULE/NON-MULE per network | Network-level mule density |
 | GNN | Chain graphs (PyG Data) | GraphSAGE + BGRL contrastive | 64-dim chain embeddings | Structural topology patterns |
 | HDBSCAN | Chain embeddings | Density-based clustering | Mule cluster labels + scores | Pattern similarity across chains |
-| RAG SAR | Confirmed chains + legal PDFs | FAISS retrieval + Gemini 2.5 | Structured legal SAR report | Regulatory documentation |
+| RAG SAR | Confirmed chains + legal PDFs | FAISS retrieval + Groq | Structured legal SAR report | Regulatory documentation |
 
 > [!IMPORTANT]
 > Every classification boundary in this system is **auto-tuned** on a validation split. No thresholds are hardcoded. The validation split is written into `markov_steady_states.csv` at Stage 1 and re-used by all downstream stages to ensure consistent train/val/test separation.

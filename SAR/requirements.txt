@@ -1,8 +1,8 @@
 pandas
-langchain
-langchain-core
-langchain-community
-langchain-google-genai
+langchain-core>=1,<2
+langchain-community>=0.4,<0.5
+langchain-text-splitters>=1,<2
+langchain-openai>=1,<2
 faiss-cpu
 pypdf
 sentence-transformers
