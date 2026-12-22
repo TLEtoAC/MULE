@@ -158,3 +158,10 @@ class TargetTuningTests(unittest.TestCase):
         self.assertEqual(tune_target(labels, scores, .5)[0], cutoff)
         with self.assertRaises(ValueError):
             tune_target(None, scores, .5)
+
+    def test_retuning_cannot_overwrite_source(self):
+        from pathlib import Path
+        from run_pipeline_all import run
+
+        with self.assertRaisesRegex(ValueError, "preserve the source"):
+            run("unused.csv", Path("trial"), "trial/results/adapted.joblib", retune=True)
