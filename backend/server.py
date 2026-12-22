@@ -669,10 +669,8 @@ def run_sar_thread(job_id, account_id, csv_path):
     print(f"{sep}\n")
 
     try:
-        # Prefer the SAR langenv python; fall back to current interpreter
-        sar_python = os.path.join(SAR_DIR, "langenv", "bin", "python")
-        if not os.path.exists(sar_python):
-            sar_python = sys.executable
+        candidates = [Path(SAR_DIR) / env / "bin/python" for env in (".venv", "langenv")]
+        sar_python = next((str(p) for p in candidates if p.is_file()), sys.executable)
         print(f"  [SAR] Using python : {sar_python}")
         print(f"  [SAR] Script       : {SAR_SCRIPT}")
         print(f"  [SAR] Launching ragv3.py …\n")
@@ -686,16 +684,16 @@ def run_sar_thread(job_id, account_id, csv_path):
             bufsize=1                   # line-buffered
         )
 
-        collected_lines = []
+        missing_key = False
         json_line = None
 
         for raw_line in iter(process.stdout.readline, ''):
             line = raw_line.rstrip()
-            print(f"  [SAR] {line}")          # live terminal echo
+            missing_key |= "Set GROQ_API_KEY" in line
 
             stripped = line.strip()
             if stripped:
-                collected_lines.append(stripped)
+
                 # Capture the last JSON object emitted (our structured output)
                 if stripped.startswith('{'):
                     json_line = stripped
@@ -704,9 +702,8 @@ def run_sar_thread(job_id, account_id, csv_path):
         print(f"\n  [SAR] Process exited with code {process.returncode}")
 
         if process.returncode != 0:
-            stderr_hint = collected_lines[-5:] if collected_lines else ["(no output)"]
-            err_msg = " | ".join(stderr_hint)
-            print(f"  [SAR] ✗ Error: {err_msg}\n")
+            err_msg = ("Set GROQ_API_KEY in SAR/.env or the server environment" if missing_key
+                       else "SAR generation failed. Check Groq access, quota and local document retrieval.")
             sar_jobs[job_id]['status'] = 'error'
             sar_jobs[job_id]['error'] = err_msg
             return
@@ -726,8 +723,8 @@ def run_sar_thread(job_id, account_id, csv_path):
             chain_count = parsed.get('total_chains', '?')
             print(f"  [SAR] ✓ Complete — {chain_count} chain(s) generated for {account_id}")
             print(f"{sep}\n")
-            sar_jobs[job_id]['status'] = 'complete'
             sar_jobs[job_id]['output'] = parsed
+            sar_jobs[job_id]['status'] = 'complete'
 
     except Exception as e:
         print(f"  [SAR] ✗ Exception: {e}\n")
@@ -751,6 +748,7 @@ def sar_generate():
         csv_path = str(directory / "results/confirmed_mule_chains.csv")
 
         job_id = str(uuid.uuid4())
+        sar_jobs[job_id] = dict(status='running', account_id=account_id, output=None, error=None)
         thread = threading.Thread(target=run_sar_thread, args=(job_id, account_id, csv_path), daemon=True)
         thread.start()
 

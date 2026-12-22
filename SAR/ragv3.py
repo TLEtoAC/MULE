@@ -1,12 +1,13 @@
-from dotenv import load_dotenv
+from groq_client import groq_chat
 import os
 import sys
 import json
 
-# Load .env from the SAR directory (where this script lives)
+
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
-load_dotenv(os.path.join(SCRIPT_DIR, ".env"))
-api_key = os.getenv("GOOGLE_API_KEY")
+llm = groq_chat()
+# Keep the retrieval cache usable even if the host points HF_HOME at a detached disk.
+os.environ["HF_HOME"] = os.path.expanduser(os.getenv("SAR_CACHE_DIR", "~/.cache/detectra"))
 
 
 
@@ -69,18 +70,13 @@ chunks = RecursiveCharacterTextSplitter(
     chunk_overlap=200
 ).split_documents(documents)
 
-embeddings = HuggingFaceEmbeddings(model_name="all-MiniLM-L6-v2")
+embeddings = HuggingFaceEmbeddings(model_name="all-MiniLM-L6-v2", cache_folder=os.environ["HF_HOME"])
 vectorstore = FAISS.from_documents(chunks, embeddings)
 
 retriever = vectorstore.as_retriever(search_kwargs={"k": 5})
 
 def format_docs(docs):
     return "\n\n".join(doc.page_content for doc in docs)
-
-# ── LLM ───────────────────────────────────────────────────────────────────────
-from langchain_google_genai import ChatGoogleGenerativeAI
-
-llm = ChatGoogleGenerativeAI(model="gemini-2.5-flash", temperature=0)
 
 # ── Prompts ───────────────────────────────────────────────────────────────────
 from langchain_core.prompts import ChatPromptTemplate
@@ -162,7 +158,7 @@ Generate a detailed SAR covering:
 3. Suspicious Indicators
 4. Network Description
 5. Risk Level (Low/Medium/High with justification)
-6. Legal Violations
+6. Potential legal issues for human review. Do not claim a proven violation or invent citations.
 """)
 
 smurfing_prompt = ChatPromptTemplate.from_template("""
@@ -201,7 +197,7 @@ Generate a detailed SAR covering:
 3. Suspicious Indicators
 4. Network Description
 5. Risk Level (Low/Medium/High with justification)
-6. Legal Violations
+6. Potential legal issues for human review. Do not claim a proven violation or invent citations.
 """)
 
 lowrisk_prompt = ChatPromptTemplate.from_template("""
@@ -235,7 +231,7 @@ Generate a detailed SAR covering:
 3. Suspicious Indicators
 4. Network Description
 5. Risk Level (Low/Medium/High with justification)
-6. Legal Violations
+6. Potential legal issues for human review. Do not claim a proven violation or invent citations.
 """)
 
 # ── Chain ─────────────────────────────────────────────────────────────────────
@@ -316,10 +312,16 @@ def generate_sar_for_account(account_id, df):
             "confirmed_mule_chain": bool(row["confirmed_mule_chain"]),
         }
 
-        # Invoke the RAG chain
+        # Keep account identifiers local. The report header identifies the subject.
+        row = row.copy()
+        nodes = [node.strip() for node in row["dominant_flow"].split("->")]
+        row["dominant_flow"] = " -> ".join(
+            "Subject" if node == account_id else f"Party {i}"
+            for i, node in enumerate(nodes, 1)
+        )
         sar_text = phase3_chain.invoke({
             "row": row,
-            "account_id": account_id,
+            "account_id": "Subject",
             "input": "money laundering regulations"
         })
 

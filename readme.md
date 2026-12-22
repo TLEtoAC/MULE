@@ -1,4 +1,4 @@
-# DETECTRA – MULE Classification & SAR Intelligence Platform
+# DETECTRA – MULE Classification & SAR draftsligence Platform
 
 > AI-powered money mule detection using Markov chains, BFS graph traversal, GNN clustering, and RAG-based Suspicious Activity Report generation.
 
@@ -81,8 +81,8 @@ The SAR engine uses a separate venv so its LangChain/HuggingFace deps don't conf
 
 ```bash
 cd SAR
-python -m venv langenv
-source langenv/bin/activate
+python -m venv .venv
+source .venv/bin/activate
 
 pip install -r requirements.txt
 cd ..
@@ -139,24 +139,32 @@ Log in via the BiometricGate, then use the navbar to navigate.
 
 ## SAR Investigation
 
-The **SAR Intel** button in the navbar opens the investigation page.
+After an upload completes, the **SAR drafts** button in the navbar opens the investigation page.
 
 1. Enter an Account ID (must appear in `results/confirmed_mule_chains.csv`)
-2. Click **Generate SAR Report**
+2. Click **Generate SAR draft**
 3. The backend calls `SAR/ragv3.py` which:
-   - Loads `results/confirmed_mule_chains.csv` directly
+   - Loads the selected upload’s review paths
    - Retrieves AML legal context from `SAR/legal_docs/` via FAISS
-   - Calls Gemini 2.5 Flash to classify and generate the SAR
+   - Calls Groq to classify and generate the SAR
 4. The report renders in structured sections — click **Download PDF** to export
 
-### SAR environment variable
+The server reads the process environment, then SAR/.env and backend/.env.
+The LangChain client uses Groq’s OpenAI-compatible chat endpoint. Account IDs
+are replaced by aliases before sending path details, amounts and legal excerpts.
+Only use approved data. A draft requires human verification.
+Uploads are stored under uploads/<job-id>/ and remain on disk until removed.
+Restarting the server clears active job references. Review status is tab-local.
+
+### SAR environment variables
 
 ```bash
 # SAR/.env  (create from SAR/.exampleenv)
-GOOGLE_API_KEY=your_gemini_api_key_here
+GROQ_API_KEY=your_groq_api_key_here
+GROQ_MODEL=openai/gpt-oss-120b
 ```
 
-> The backend auto-detects `SAR/langenv/bin/python` and uses it to run `ragv3.py`. If that venv is missing it falls back to the current Python interpreter (which must then have the SAR dependencies installed).
+> The backend auto-detects `SAR/.venv/bin/python` and uses it to run `ragv3.py`. If that venv is missing it falls back to the current Python interpreter (which must then have the SAR dependencies installed).
 
 ---
 
@@ -164,11 +172,11 @@ GOOGLE_API_KEY=your_gemini_api_key_here
 
 | File | Key | Description |
 |---|---|---|
-| `SAR/.env` | `GOOGLE_API_KEY` | Gemini API key for LLM calls |
+| `SAR/.env` | `GROQ_API_KEY` | Groq API key for LLM calls |
 
 Copy the example and fill in your key:
 
 ```bash
-cp SAR/.exampleenv SAR/.env
+cp -n SAR/.exampleenv SAR/.env
 # then edit SAR/.env
 ```

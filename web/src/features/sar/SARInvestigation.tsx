@@ -320,8 +320,7 @@ export default function SARInvestigation() {
             SAR <span className="text-[#6FFAFF]">INVESTIGATION</span>
           </h1>
           <p className="text-sm text-gray-500 mt-2 max-w-xl">
-            Enter an Account ID to generate a comprehensive Suspicious Activity Report using
-            AI-powered RAG analysis of transaction paths and AML regulatory context.
+            Generating a draft sends account aliases, transfer statistics and retrieved legal excerpts to Groq. Review the evidence and citations before use.
           </p>
         </div>
 
@@ -352,7 +351,7 @@ export default function SARInvestigation() {
                   disabled={!accountId.trim()}
                   className="px-7 py-3 rounded-xl bg-[#6FFAFF]/10 border border-[#6FFAFF]/30 text-[#6FFAFF] text-xs font-bold uppercase tracking-widest hover:bg-[#6FFAFF] hover:text-black transition-all disabled:opacity-30 disabled:cursor-not-allowed whitespace-nowrap"
                 >
-                  Generate SAR Report
+                  Generate SAR draft
                 </button>
               </div>
 
@@ -440,9 +439,9 @@ export default function SARInvestigation() {
             <p className="text-[10px] uppercase tracking-widest text-gray-600 mb-2">How it works</p>
             <div className="flex flex-col sm:flex-row gap-4">
               {[
-                { step: '01', label: 'CSV Sync', desc: 'Latest BGLR transaction paths are loaded into the RAG engine' },
+                { step: '01', label: 'CSV Sync', desc: 'Selected upload’s transaction paths are loaded into the RAG engine' },
                 { step: '02', label: 'RAG Retrieval', desc: 'Relevant AML legal documents (RBI guidelines, AML frameworks) are retrieved as context' },
-                { step: '03', label: 'LLM Analysis', desc: 'Gemini 2.5 Flash classifies the chain and generates a structured SAR report' },
+                { step: '03', label: 'LLM Analysis', desc: 'Groq classifies the chain and generates a structured SAR report' },
               ].map(item => (
                 <div key={item.step} className="flex gap-3 flex-1">
                   <span className="text-[#6FFAFF]/30 font-[Rajdhani] font-bold text-2xl leading-none">{item.step}</span>
