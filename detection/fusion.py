@@ -52,7 +52,8 @@ def tune_target(labels, raw, original):
                               tuning_accounts=len(tune))
 
 
-def detect(events, labels=None, bundle=None, epochs=30, adaptive=False, retune=False, snapshot=None, method="fixed"):
+def detect(events, labels=None, bundle=None, epochs=30, adaptive=False, retune=False, snapshot=None, method="fixed",
+           stage1_phase=None, cluster_method="blend", feature_phase=4):
     training = bundle is None
     if method != "fixed" and (training or retune):
         raise ValueError("Dynamic cutoffs require frozen prediction without retuning")
@@ -61,7 +62,15 @@ def detect(events, labels=None, bundle=None, epochs=30, adaptive=False, retune=F
     if training:
         train, test = split(labels)
     print("STAGE 1: Markov Steady-State Computation", flush=True)
-    if training:
+    if stage1_phase is not None and (not training or adaptive):
+        raise ValueError("Stage 1 training requires fixed population limits and no saved bundle")
+    custom = stage1_phase is not None or (not training and "stage1" in bundle)
+    if custom:
+        from detection import stage1
+        parts, settings = stage1.blocks(events, train if training else None,
+                                        None if training else bundle["settings"])
+        base, limits = parts[0], settings["limits"]
+    elif training:
         base, limits = behaviour(events, train, adaptive=adaptive)
     else:
         base, limits = behaviour(events, limits=bundle["limits"])
@@ -77,17 +86,34 @@ def detect(events, labels=None, bundle=None, epochs=30, adaptive=False, retune=F
     else:
         state = bundle["encoder"]
     z, _ = encode(graph, base, state)
-    joint = base.join(flow)
-    tables = {"behaviour": base, "flow": joint,
-              "graph": joint.join(z).join(context(graph, z, base.index))}
     report = {}
-    if training:
-        choice, models, report = fit_candidates(tables, labels.loc[train], labels.loc[test])
-        bundle = dict(limits=limits, encoder=state, choice=choice, models=models)
-    choice = bundle["choice"]
-    model, cutoff, calibration = bundle["models"][choice]
-    x = tables[choice.split(":")[0]]
-    p = model.predict_proba(x)[:, 1]
+    if custom:
+        if training:
+            fitted = stage1.fit(parts, labels.loc[train], stage1_phase, cluster_method, feature_phase)
+            choice = f"stage1_{stage1_phase}"
+            entry = fitted["classifier"], fitted["cutoff"], None
+            bundle = dict(encoder=state, limits=limits, choice=choice, settings=settings,
+                          stage1=fitted, models={choice: entry, "behaviour": entry})
+        choice = bundle["choice"]
+        model, cutoff, calibration = bundle["models"][choice]
+        x, raw, p = stage1.predict(parts, bundle["stage1"])
+        if training:
+            scores = pd.Series(p, index=x.index).loc[test]
+            report[choice] = dict(held_out=metrics(labels.loc[test], scores, scores >= cutoff),
+                                  brier=float(np.mean((scores-labels.loc[test])**2)),
+                                  calibration=cluster_method if stage1_phase == 5 else "raw",
+                                  C=fitted["c"], feature_phase=fitted["depth"])
+    else:
+        joint = base.join(flow)
+        tables = {"behaviour": base, "flow": joint,
+                  "graph": joint.join(z).join(context(graph, z, base.index))}
+        if training:
+            choice, models, report = fit_candidates(tables, labels.loc[train], labels.loc[test])
+            bundle = dict(limits=limits, encoder=state, choice=choice, models=models)
+        choice = bundle["choice"]
+        model, cutoff, calibration = bundle["models"][choice]
+        x = tables[choice.split(":")[0]]
+        p = model.predict_proba(x)[:, 1]
     if method != "fixed" and snapshot is None:
         snapshot = {}
     if snapshot is not None:
@@ -107,7 +133,13 @@ def detect(events, labels=None, bundle=None, epochs=30, adaptive=False, retune=F
     threshold = probability([cutoff], calibration)[0]
     baseline, t, _ = bundle["models"]["behaviour"]
     markov = base.copy()
-    markov["mule_probability"] = baseline.predict_proba(base)[:, 1]
+    if custom:
+        markov = x.copy()
+        markov["raw_probability"] = raw
+        markov["mule_probability"] = p
+        t = cutoff
+    else:
+        markov["mule_probability"] = baseline.predict_proba(base)[:, 1]
     markov["predicted_mule"] = markov.mule_probability >= t
     markov["markov_f2_threshold"] = t
     verdict = pd.DataFrame(dict(markov_pred=markov.predicted_mule, bglr_pred=p >= cutoff,
@@ -122,7 +154,7 @@ def detect(events, labels=None, bundle=None, epochs=30, adaptive=False, retune=F
         for i, column in enumerate(top, 1):
             verdict[f"global_feature_{i}"] = x.columns[column]
     else:
-        contributions = model[0].transform(x) * model[1].coef_[0]
+        contributions = model[:-1].transform(x) * model[-1].coef_[0]
         ranking = np.argsort(-contributions, axis=1)
         for i in range(3):
             order = ranking[:, i]

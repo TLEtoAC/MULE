@@ -222,3 +222,14 @@ python run_pipeline_all.py --input labelled_target.csv --model train/results/det
 ## Experimental cutoffs for unlabelled uploads
 
 See [population profiling and threshold experiments](detection/THRESHOLDS.md) for the four unsupervised methods, learned cutoff, fallback rules and comparison with supervised retuning. The saved cutoff remains the default.
+
+## 7. Optional Stage 1 experiments
+
+The [five-phase comparison](detection/STAGE1.md) isolates the behavioural classifier.
+The default runner still selects among behaviour, flow and graph. With
+`--stage1-phase`, the selected Stage 1 model supplies the verdict and graph
+processing supplies review evidence. The daily and weekly nine-state holding
+times are exported separately in `results/duration_matrices.csv` for feature
+phase 4. Phase 5 calibrates account scores using behavioural clusters before
+applying a decision rule. The cluster model and the score-distribution GMM
+used for cutoff selection have separate inputs and objectives.

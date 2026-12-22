@@ -122,3 +122,73 @@ def blocks(events, train=None, settings=None):
         f"gap_pi_{i}": (expanded[f"weekly_nine_pi_{i}"] -
                         expanded[f"daily_nine_pi_{i}"]).abs() for i in range(1, 10)})
     return [base, event_features(events), extra, expanded, duration.join(differences)], settings
+
+
+def design(parts, phase, labels=None, selected=None):
+    if phase not in range(6):
+        raise ValueError("Stage 1 phase must be between 0 and 5")
+    pieces = list(parts[:min(phase+1, 5)])
+    if phase >= 2:
+        if selected is None:
+            selected = select_transitions(parts[2], labels)
+        pieces[2] = parts[2][selected]
+    return pd.concat(pieces, axis=1), selected
+
+
+def limit_extremes(z):
+    # Rare nine-state transitions can have nearly zero source variance.
+    return np.clip(z, -5, 5)
+
+
+def fit(parts, y, phase, method="blend", feature_phase=4):
+    """Fit only on source owners. Select regularization using out-of-fold Brier loss."""
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.model_selection import StratifiedKFold
+    from sklearn.pipeline import make_pipeline
+    from sklearn.preprocessing import StandardScaler, FunctionTransformer
+    from detection.cluster_calibration import ClusterCalibration
+    from detection.learn_cutoff import target
+
+    def classifier(c):
+        steps = [StandardScaler()]
+        if depth >= 3:
+            steps.append(FunctionTransformer(limit_extremes))
+        return make_pipeline(*steps, LogisticRegression(C=c, max_iter=1000))
+
+    depth = feature_phase if phase == 5 else phase
+    if depth not in range(5):
+        raise ValueError("Feature phase must be between 0 and 4")
+
+    cv = StratifiedKFold(min(5, int(y.value_counts().min())), shuffle=True, random_state=42)
+    folds = list(cv.split(y.index, y))
+    candidates = [.2, .02, .002] if phase == 5 else [.2]
+    predictions = {c: np.empty(len(y)) for c in candidates}
+    for train, valid in folds:
+        labels = y.iloc[train]
+        x, _ = design(parts, depth, labels)
+        for c in candidates:
+            fitted = classifier(c).fit(x.loc[labels.index], labels)
+            predictions[c][valid] = fitted.predict_proba(x.loc[y.index[valid]])[:, 1]
+    c = min(candidates, key=lambda v: np.mean((predictions[v] - y)**2))
+    scores = predictions[c]
+    calibration = None
+    if phase == 5:
+        # Cross-fit the calibration layer before choosing a decision cutoff.
+        base = parts[0].loc[y.index]
+        adjusted = np.empty_like(scores)
+        for train, valid in folds:
+            mapping = ClusterCalibration(method).fit(base.iloc[train], scores[train], y.iloc[train])
+            adjusted[valid] = mapping.predict(base.iloc[valid], scores[valid])
+        calibration = ClusterCalibration(method).fit(base, scores, y)
+        scores = adjusted
+    x, selected = design(parts, depth, y)
+    model = classifier(c).fit(x.loc[y.index], y)
+    return dict(phase=phase, depth=depth, selected=selected, classifier=model, mapping=calibration,
+                cutoff=target(scores, y), c=c)
+
+
+def predict(parts, fitted):
+    x, _ = design(parts, fitted["depth"], selected=fitted["selected"])
+    raw = fitted["classifier"].predict_proba(x)[:, 1]
+    mapping = fitted["mapping"]
+    return x, raw, raw if mapping is None else mapping.predict(parts[0], raw)
