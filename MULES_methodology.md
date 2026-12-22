@@ -218,3 +218,7 @@ python run_pipeline_all.py --input labelled_target.csv --model train/results/det
 | `results/confirmed_mule_chains.csv` | All representative paths with a flag indicating whether any scored owner was flagged |
 
 **Legacy names matter when reading results.** In the Markov CSV, `predicted_mule` is the behaviour-only decision and `label` is the selected model's prediction. In account verdicts, `bglr_pred` holds the selected decision even if the behaviour model won. None of these fields supplies ground truth. Use the input labels and the designated evaluation split for performance claims.
+
+## Experimental cutoffs for unlabelled uploads
+
+See [population profiling and threshold experiments](detection/THRESHOLDS.md) for the four unsupervised methods, learned cutoff, fallback rules and comparison with supervised retuning. The saved cutoff remains the default.

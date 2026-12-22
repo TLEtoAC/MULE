@@ -32,3 +32,33 @@ class CutoffTests(unittest.TestCase):
         from detection.thresholds import METHODS, choose
         for method in METHODS:
             self.assertEqual(choose(dict(scores=np.ones(100), original=.6), method)[0], .6)
+
+
+class LearnedTests(unittest.TestCase):
+    def test_population_and_shift(self):
+        from detection.learn_cutoff import fit
+        from detection.thresholds import choose
+        scores = pd.Series(np.linspace(.1, .9, 50))
+        histories = [(dict(profile=dict(volume=i), scores=scores, original=.7),
+                      (scores > .35).astype(int)) for i in range(6)]
+        policy = fit(histories)
+        snap = dict(histories[0][0], policy=policy)
+        cutoff, reason = choose(snap, "learned")
+        self.assertIsNone(reason)
+        self.assertAlmostEqual(cutoff, scores[scores > .35].min())
+        snap["profile"] = dict(volume=100)
+        self.assertEqual(choose(snap, "learned")[0], .7)
+        with self.assertRaises(ValueError):
+            choose(histories[0][0], "learned")
+
+    def test_truth_cannot_affect_unlabelled_methods(self):
+        from detection.compare_thresholds import compare
+        scores = pd.Series(np.linspace(0, 1, 100))
+        snap = dict(scores=scores, original=.6)
+        truth = (scores > .5).astype(int)
+        a = compare(snap, truth)
+        b = compare(snap, 1 - truth)
+        self.assertEqual([r["cutoff"] for r in a], [r["cutoff"] for r in b])
+        zero = compare(snap, truth*0)
+        self.assertEqual(zero[0]["fp"], 40)
+        self.assertNotIn("recall", zero[0])
