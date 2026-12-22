@@ -56,3 +56,25 @@ def select_transitions(frame, y, maximum=12):
     train = frame.loc[y.index]
     scores = train.loc[:, train.nunique() > 1].corrwith(y).abs().dropna()
     return scores.sort_values(ascending=False, kind="stable").head(maximum).index.tolist()
+
+
+def expanded_states(x, limits):
+    """Zero-based S1..S9. Preserve S5 for idle, S6..S9 for overlapping signals."""
+    mask = (x > limits) @ np.array([1, 2, 4])
+    return np.where(x[:, 2] == 0, 4, np.array([0, 1, 2, 5, 3, 6, 7, 8])[mask])
+
+
+def population_prior(sequences):
+    total = sum((counts(seq, 9) for seq in sequences), np.zeros((9, 9)))
+    return (total + 1/9) / (total.sum(axis=1, keepdims=True) + 1)
+
+
+def expanded_features(states, prior, strength=5):
+    matrix = counts(states, 9)
+    p = (matrix + strength * prior) / (matrix.sum(axis=1, keepdims=True) + strength)
+    # Solve the stationary system with the last equation replaced by normalization.
+    system = p.T - np.eye(9)
+    system[-1] = 1
+    pi = np.linalg.solve(system, np.r_[np.zeros(8), 1])
+    return {**{f"nine_pi_{i+1}": v for i, v in enumerate(pi)},
+            **{f"nine_p{i+1}{j+1}": p[i, j] for i, j in np.ndindex(p.shape)}}

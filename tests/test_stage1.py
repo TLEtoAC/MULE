@@ -20,3 +20,15 @@ class StageOneTests(unittest.TestCase):
         self.assertEqual(len(s.remaining_tpm(np.ones((2, 3)), [2]*3)), 18)
         x = pd.DataFrame(dict(signal=[0, 1, 0, 1, 100], flat=[0, 0, 0, 0, 100]))
         self.assertEqual(s.select_transitions(x, pd.Series([0, 1, 0, 1])), ["signal"])
+
+    def test_nine_states_and_prior(self):
+        x = np.array([[0,0,1],[2,0,1],[0,2,1],[0,0,2],[0,0,0],
+                      [2,2,1],[2,0,2],[0,2,2],[2,2,2]])
+        seq = s.expanded_states(x, [1,1,1])
+        np.testing.assert_array_equal(seq, np.arange(9))
+        prior = s.population_prior([seq])
+        row = s.expanded_features(seq[:1], prior)
+        self.assertAlmostEqual(row["nine_p12"], prior[0,1])
+        pi = np.array(list(row.values())[:9])
+        np.testing.assert_allclose(pi @ prior, pi)
+        self.assertAlmostEqual(pi.sum(), 1)
