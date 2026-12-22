@@ -51,7 +51,7 @@ export default function ProcessingMonitor({
                 if (finalStatus.status === 'complete') {
                     // Fetch output files
                     const outputs = await fetchOutputs(jobId);
-                    onComplete(outputs);
+                    if (!cancelled) onComplete(outputs);
                 } else if (finalStatus.status === 'error') {
                     onError(new Error(finalStatus.error || 'Pipeline processing failed'));
                 }

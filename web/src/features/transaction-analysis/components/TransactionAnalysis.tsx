@@ -30,8 +30,8 @@ import type {
 type ViewState = 'upload' | 'processing' | 'visualization';
 
 export default function TransactionAnalysis({ existing, onReady }: { existing: string | null, onReady: (id: string) => void }) {
-    const [currentView, setCurrentView] = useState<ViewState>(existing ? 'processing' : 'upload');
-    const [jobId, setJobId] = useState<string | null>(existing);
+    const [jobId, setJobId] = useState(() => existing || sessionStorage.getItem('pendingRun'));
+    const [currentView, setCurrentView] = useState<ViewState>(jobId ? 'processing' : 'upload');
     const [error, setError] = useState<string | null>(null);
     const [rawGraphData, setRawGraphData] = useState<GraphData | null>(null);
     const [filterMode, setFilterMode] = useState<FilterMode>('all');
@@ -71,6 +71,7 @@ export default function TransactionAnalysis({ existing, onReady }: { existing: s
         try {
             setError(null);
             const response = await uploadFile(file);
+            sessionStorage.setItem('pendingRun', response.jobId);
             setJobId(response.jobId);
             setCurrentView('processing');
         } catch (err) {
@@ -80,9 +81,14 @@ export default function TransactionAnalysis({ existing, onReady }: { existing: s
 
     const handleProcessingComplete = useCallback(async (outputs: PipelineOutputsResponse) => {
         try {
-            if (!existing && jobId) return onReady(jobId);
+            if (!existing && jobId) {
+                sessionStorage.removeItem('pendingRun');
+                return onReady(jobId);
+            }
             // Backend returns pre-processed graph data
             const flagged = new Set(outputs.nodes.filter(n => n.isSeedMule).map(n => n.id));
+            // Paths can share a payment. Keep node chain memberships but draw each event once.
+            const payments = new Map(outputs.edges.map(e => [e.eventId, e]));
             const graph: GraphData = {
                 nodes: outputs.nodes.map(n => {
                     const isMuleNode = n.label === 'mule' || n.label === 1 || n.label === '1' || n.isSeedMule;
@@ -104,8 +110,8 @@ export default function TransactionAnalysis({ existing, onReady }: { existing: s
                         chains: n.chains
                     };
                 }),
-                edges: outputs.edges.map(e => ({
-                    id: `${e.source}-${e.target}-${e.chainId}`,
+                edges: Array.from(payments.values(), e => ({
+                    id: String(e.eventId),
                     source: e.source,
                     target: e.target,
                     weight: e.amount,
@@ -119,7 +125,7 @@ export default function TransactionAnalysis({ existing, onReady }: { existing: s
                     hoursSincePrev: e.hoursSincePrev
                 })),
                 chains: outputs.chains,
-                metadata: outputs.metadata
+                metadata: { ...outputs.metadata, totalEdges: payments.size }
             };
 
             // Compute inflow/outflow for nodes
@@ -142,9 +148,10 @@ export default function TransactionAnalysis({ existing, onReady }: { existing: s
     }, [existing, jobId, onReady]);
 
     const handleProcessingError = useCallback((err: Error) => {
+        if (!existing) sessionStorage.removeItem('pendingRun');
         setError(err.message);
         setCurrentView('upload');
-    }, []);
+    }, [existing]);
 
     const handleNodeClick = useCallback((nodeId: string) => {
         if (nodeId === selectedNode) {
@@ -283,7 +290,7 @@ export default function TransactionAnalysis({ existing, onReady }: { existing: s
             )}
 
             {currentView === 'visualization' && graphData && !layoutLoading && (
-                <div className="relative w-full h-screen">
+                <div className="relative mt-24 w-full h-[calc(100vh-6rem)]">
                     <GraphCanvas
                         graphData={graphData}
                         selectedNode={selectedNode}

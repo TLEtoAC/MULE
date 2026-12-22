@@ -104,9 +104,8 @@ def load_all_data():
         return False
 
 
-def run_pipeline_thread(job_id, input_csv):
-    print(f"Starting pipeline thread for job {job_id}")
-    jobs[job_id] = {
+def initial_job(input_csv):
+    return {
         'filename': os.path.basename(input_csv),
         'status': 'running',
         'currentStage': 'markov',
@@ -119,6 +118,8 @@ def run_pipeline_thread(job_id, input_csv):
         'error': None
     }
     
+
+def run_pipeline_thread(job_id, input_csv):
     try:
         command = [sys.executable, 'run_pipeline_all.py', '--input', input_csv, '--output', os.path.dirname(os.path.dirname(input_csv))]
         if os.getenv("MULE_MODEL"):
@@ -181,11 +182,11 @@ def run_pipeline_thread(job_id, input_csv):
         process.wait()
         
         if process.returncode == 0:
-            jobs[job_id]['status'] = 'complete'
             jobs[job_id]['stages']['bglr']['status'] = 'complete'
             jobs[job_id]['stages']['bglr']['progress'] = 100
             jobs[job_id]['stages']['bglr']['endTime'] = int(datetime.now().timestamp() * 1000)
             jobs[job_id]['stages']['bglr']['message'] = 'Classification successful'
+            jobs[job_id]['status'] = 'complete'
 
         else:
             jobs[job_id]['status'] = 'error'
@@ -236,7 +237,7 @@ def upload_csv():
         file.save(save_path)
         
         # Start a thread to trace progress
-        jobs[job_id] = dict(status='running', currentStage='markov', stages={})
+        jobs[job_id] = initial_job(save_path)
         thread = threading.Thread(target=run_pipeline_thread, args=(job_id, save_path))
         thread.daemon = True
         thread.start()
@@ -367,6 +368,7 @@ def process_csv():
         edges = []
         for _, row in bfs_paths.iterrows():
             edges.append({
+                'eventId': int(row['event_id']) if 'event_id' in row else len(edges),
                 'source': str(row['src']),
                 'target': str(row['dst']),
                 'amount': float(row['total_amount']),
