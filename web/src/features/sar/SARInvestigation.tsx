@@ -220,7 +220,7 @@ function SARLoader({ accountId }: { accountId: string }) {
 
 // ── Main Component ─────────────────────────────────────────────────────────────
 export default function SARInvestigation() {
-  const [accountId, setAccountId] = useState('');
+  const [accountId, setAccountId] = useState(sessionStorage.getItem('subject') || '');
   const [phase, setPhase] = useState<'idle' | 'loading' | 'result' | 'error'>('idle');
   const [jobId, setJobId] = useState<string | null>(null);
   const [result, setResult] = useState<SARResult | null>(null);
@@ -265,7 +265,7 @@ export default function SARInvestigation() {
       const res = await fetch(`${API}/sar/generate`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ accountId: accountId.trim() }),
+        body: JSON.stringify({ jobId: sessionStorage.getItem('run'), accountId: accountId.trim() }),
       });
       const data = await res.json();
       if (!res.ok) {

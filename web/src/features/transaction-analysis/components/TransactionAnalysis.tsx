@@ -6,7 +6,7 @@ import GraphCanvas from './GraphCanvas';
 import TooltipOverlay from './TooltipOverlay';
 import DetailPanel from './DetailPanel';
 import FilterControls from './FilterControls';
-import MetadataPanel from './MetadataPanel';
+const empty: never[] = [];
 import { useForceLayout } from '../hooks/useForceLayout';
 import { useKeyboardControls } from '../hooks/useKeyboardControls';
 import { uploadFile } from '../utils/api-client';
@@ -29,9 +29,9 @@ import type {
 
 type ViewState = 'upload' | 'processing' | 'visualization';
 
-export default function TransactionAnalysis() {
-    const [currentView, setCurrentView] = useState<ViewState>('upload');
-    const [jobId, setJobId] = useState<string | null>(null);
+export default function TransactionAnalysis({ existing, onReady }: { existing: string | null, onReady: (id: string) => void }) {
+    const [currentView, setCurrentView] = useState<ViewState>(existing ? 'processing' : 'upload');
+    const [jobId, setJobId] = useState<string | null>(existing);
     const [error, setError] = useState<string | null>(null);
     const [rawGraphData, setRawGraphData] = useState<GraphData | null>(null);
     const [filterMode, setFilterMode] = useState<FilterMode>('all');
@@ -48,8 +48,8 @@ export default function TransactionAnalysis() {
     }, [rawGraphData]);
 
     const { positions, loading: layoutLoading } = useForceLayout(
-        graphDataWithLayout?.nodes || [],
-        graphDataWithLayout?.edges || []
+        graphDataWithLayout?.nodes || empty,
+        graphDataWithLayout?.edges || empty
     );
 
     // Update node positions from layout
@@ -80,7 +80,9 @@ export default function TransactionAnalysis() {
 
     const handleProcessingComplete = useCallback(async (outputs: PipelineOutputsResponse) => {
         try {
+            if (!existing && jobId) return onReady(jobId);
             // Backend returns pre-processed graph data
+            const flagged = new Set(outputs.nodes.filter(n => n.isSeedMule).map(n => n.id));
             const graph: GraphData = {
                 nodes: outputs.nodes.map(n => {
                     const isMuleNode = n.label === 'mule' || n.label === 1 || n.label === '1' || n.isSeedMule;
@@ -91,7 +93,7 @@ export default function TransactionAnalysis() {
                         size: isMuleNode ? 20 : 10,
                         color: isMuleNode ? '#EF4444' : '#6FFAFF',
                         anomalyScore: n.anomalyScore,
-                        transactionCount: n.chains ? n.chains.length : 0,
+                        transactionCount: 0,
                         inflowOutflowRatio: 1,
                         totalInflow: 0,
                         totalOutflow: 0,
@@ -107,8 +109,8 @@ export default function TransactionAnalysis() {
                     source: e.source,
                     target: e.target,
                     weight: e.amount,
-                    isSuspicious: e.chainId !== undefined,
-                    color: e.chainId !== undefined ? '#EF4444' : '#6FFAFF',
+                    isSuspicious: flagged.has(e.source) || flagged.has(e.target),
+                    color: flagged.has(e.source) || flagged.has(e.target) ? '#EF4444' : '#6FFAFF',
                     timestamp: e.firstTxTime,
                     chainId: e.chainId,
                     step: e.step,
@@ -121,12 +123,15 @@ export default function TransactionAnalysis() {
             };
 
             // Compute inflow/outflow for nodes
-            graph.edges.forEach(edge => {
-                const sourceNode = graph.nodes.find(n => n.id === edge.source);
-                const targetNode = graph.nodes.find(n => n.id === edge.target);
+            const byId = new Map(graph.nodes.map(node => [node.id, node]));
 
-                if (sourceNode) sourceNode.totalOutflow += edge.weight;
-                if (targetNode) targetNode.totalInflow += edge.weight;
+            graph.edges.forEach(edge => {
+
+                const sourceNode = byId.get(edge.source);
+                const targetNode = byId.get(edge.target);
+
+                if (sourceNode) { sourceNode.totalOutflow += edge.weight; sourceNode.transactionCount++; }
+                if (targetNode) { targetNode.totalInflow += edge.weight; targetNode.transactionCount++; }
             });
 
             setRawGraphData(graph);
@@ -134,7 +139,7 @@ export default function TransactionAnalysis() {
         } catch (err) {
             setError(err instanceof Error ? err.message : 'Failed to process pipeline outputs');
         }
-    }, []);
+    }, [existing, jobId, onReady]);
 
     const handleProcessingError = useCallback((err: Error) => {
         setError(err.message);
@@ -279,11 +284,6 @@ export default function TransactionAnalysis() {
 
             {currentView === 'visualization' && graphData && !layoutLoading && (
                 <div className="relative w-full h-screen">
-                    <MetadataPanel
-                        selectedNode={selectedNode}
-                        selectedChain={selectedChain}
-                    />
-
                     <GraphCanvas
                         graphData={graphData}
                         selectedNode={selectedNode}

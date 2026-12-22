@@ -50,11 +50,11 @@ export default function UploadPage({ onFileUpload, isProcessing, error }: Upload
                     <div className="space-y-3 text-gray-300">
                         <div className="flex items-start gap-3">
                             <span className="text-[#6FFAFF] font-bold">1.</span>
-                            <p>Upload your transaction CSV file with sender, receiver, amount, and timestamp columns</p>
+                            <p>Include a consistent label (mule or normal) per sender for training, with at least five accounts per class. Unlabelled files require a configured model.</p>
                         </div>
                         <div className="flex items-start gap-3">
                             <span className="text-[#6FFAFF] font-bold">2.</span>
-                            <p>The system processes data through Markov analysis, BFS tracing, and GNN classification</p>
+                            <p>The system processes data through behaviour analysis, transfer tracing and account scoring</p>
                         </div>
                         <div className="flex items-start gap-3">
                             <span className="text-[#6FFAFF] font-bold">3.</span>
