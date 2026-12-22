@@ -150,7 +150,7 @@ export default function CSVUploader({ onFileUpload, isProcessing }: CSVUploaderP
             </motion.div>
 
             <div className="mt-4 text-center text-sm text-gray-500">
-                <p>Required columns: sender, receiver, amount, timestamp</p>
+                <p>Required columns: sender, receiver, direction (in/out), amount, timestamp</p>
                 <p>Maximum file size: 50MB</p>
             </div>
         </div>

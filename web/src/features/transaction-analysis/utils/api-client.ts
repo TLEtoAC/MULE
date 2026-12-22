@@ -101,7 +101,7 @@ export async function pollStatus(
  */
 export async function fetchOutputs(jobId: string): Promise<PipelineOutputsResponse> {
     try {
-        const response = await fetch(`${API_BASE_URL}/process`, {
+        const response = await fetch(`${API_BASE_URL}/process?jobId=${encodeURIComponent(jobId)}`, {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json'

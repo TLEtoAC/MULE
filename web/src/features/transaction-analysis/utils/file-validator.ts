@@ -3,7 +3,7 @@ import { validateCSVColumns } from './csv-parser';
 import type { FileValidationResult } from '../types';
 
 const MAX_FILE_SIZE = 50 * 1024 * 1024; // 50MB
-const REQUIRED_COLUMNS = ['sender', 'receiver', 'amount', 'timestamp'];
+const REQUIRED_COLUMNS = ['sender', 'receiver', 'direction', 'amount', 'timestamp'];
 
 /**
  * Validate uploaded file for CSV format, size, and required columns
@@ -88,8 +88,8 @@ function readFileContent(file: File): Promise<string> {
  * Get example CSV format for user guidance
  */
 export function getExampleCSVFormat(): string {
-    return `sender,receiver,amount,timestamp
-ACC001,ACC002,1500.00,2024-01-15T10:30:00Z
-ACC002,ACC003,750.50,2024-01-15T11:45:00Z
-ACC003,ACC004,2000.00,2024-01-15T14:20:00Z`;
+    return `sender,receiver,direction,amount,timestamp
+ACC001,ACC002,out,1500.00,2024-01-15T10:30:00Z
+ACC002,ACC003,out,750.50,2024-01-15T11:45:00Z
+ACC003,ACC004,out,2000.00,2024-01-15T14:20:00Z`;
 }

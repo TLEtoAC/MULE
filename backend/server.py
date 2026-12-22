@@ -12,6 +12,7 @@ import numpy as np
 import sys
 import os
 from datetime import datetime
+from pathlib import Path
 
 # Add project root to sys path to allow importing local modules
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -106,6 +107,7 @@ def load_all_data():
 def run_pipeline_thread(job_id, input_csv):
     print(f"Starting pipeline thread for job {job_id}")
     jobs[job_id] = {
+        'filename': os.path.basename(input_csv),
         'status': 'running',
         'currentStage': 'markov',
         'startTime': int(datetime.now().timestamp() * 1000),
@@ -118,7 +120,7 @@ def run_pipeline_thread(job_id, input_csv):
     }
     
     try:
-        command = [sys.executable, 'run_pipeline_all.py', '--input', input_csv]
+        command = [sys.executable, 'run_pipeline_all.py', '--input', input_csv, '--output', os.path.dirname(os.path.dirname(input_csv))]
         if os.getenv("MULE_MODEL"):
             command.extend(["--model", os.environ["MULE_MODEL"]])
         process = subprocess.Popen(
@@ -184,9 +186,7 @@ def run_pipeline_thread(job_id, input_csv):
             jobs[job_id]['stages']['bglr']['progress'] = 100
             jobs[job_id]['stages']['bglr']['endTime'] = int(datetime.now().timestamp() * 1000)
             jobs[job_id]['stages']['bglr']['message'] = 'Classification successful'
-            
-            # Reload data into memory so subsequent views fetch fresh data
-            load_all_data()
+
         else:
             jobs[job_id]['status'] = 'error'
             jobs[job_id]['error'] = f"Pipeline script crashed with exit code {process.returncode}"
@@ -225,15 +225,18 @@ def upload_csv():
         if not file.filename.lower().endswith('.csv'):
             return jsonify({'error': 'File must be CSV'}), 400
             
-        os.makedirs(UPLOAD_DIR, exist_ok=True)
+        job_id = str(uuid.uuid4())
+        directory = os.path.join(UPLOAD_DIR, job_id)
+        directory = os.path.join(directory, "input")
+        os.makedirs(directory)
         safe_name = secure_filename(file.filename)
         if not safe_name:
             safe_name = f"{uuid.uuid4()}.csv"
-        save_path = os.path.join(UPLOAD_DIR, safe_name)
+        save_path = os.path.join(directory, safe_name)
         file.save(save_path)
         
         # Start a thread to trace progress
-        job_id = str(uuid.uuid4())
+        jobs[job_id] = dict(status='running', currentStage='markov', stages={})
         thread = threading.Thread(target=run_pipeline_thread, args=(job_id, save_path))
         thread.daemon = True
         thread.start()
@@ -266,6 +269,36 @@ def get_status(job_id):
     })
 
 
+def completed_run(job_id):
+    if isinstance(job_id, str) and jobs.get(job_id, {}).get("status") == "complete":
+        return Path(UPLOAD_DIR) / job_id
+
+
+@app.get("/workspace/<job_id>")
+def workspace(job_id):
+    directory = completed_run(job_id)
+    if not directory:
+        return jsonify(error="Upload unavailable. Please upload again."), 404
+    from detection.evaluation import transactions
+    from detection.temporal import transfers
+
+    filename = jobs[job_id]["filename"]
+    events, _ = transactions(directory / "input" / filename)
+    results = directory / "results"
+    report = json.loads((results / "metrics.json").read_text())
+    verdict = pd.read_csv(results / "account_verdicts.csv", dtype={"account_id": str})
+    summary = events.assign(
+        incoming=events.amount.where(events.direction == "in", 0),
+        outgoing=events.amount.where(events.direction == "out", 0)
+    ).groupby("account_id").agg(inflow=("incoming", "sum"), outflow=("outgoing", "sum"),
+                                partners=("counterparty", "nunique"), entries=("amount", "size"))
+    accounts = verdict.join(summary, on="account_id").sort_values("review_rank")
+    payments = transfers(events)
+    return jsonify(filename=filename, start=str(events.timestamp.min()), end=str(events.timestamp.max()),
+                   payments=len(payments), volume=sum(t.amount for t in payments),
+                   accounts=json.loads(accounts.to_json(orient="records")), report=report)
+
+
 @app.route('/process', methods=['POST'])
 def process_csv():
     """
@@ -273,16 +306,23 @@ def process_csv():
     After the pipeline completes on an upload, this serves the results.
     """
     try:
-        if not data_cache:
-            return jsonify({'error': 'Pipeline data not loaded'}), 500
-        
-        # Get all confirmed mule chains
-        confirmed_df = data_cache['confirmed_mules']
-        bfs_summary = data_cache['bfs_summary']
-        bfs_paths = data_cache['bfs_paths']
-        markov = data_cache['markov']
-        clusters = data_cache['clusters']
-        
+        job_id = request.args.get("jobId")
+        if job_id:
+            directory = completed_run(job_id)
+            if not directory:
+                return jsonify(error="Upload unavailable"), 404
+            confirmed_df = pd.read_csv(directory / "results/confirmed_mule_chains.csv")
+            bfs_summary = pd.read_csv(directory / "bfs_chain_summary.csv")
+            bfs_paths = pd.read_csv(directory / "bfs_transaction_paths.csv", dtype={"src": str, "dst": str})
+            markov = pd.read_csv(directory / "markov_steady_states.csv")
+        else:
+            if not data_cache:
+                return jsonify(error="Upload unavailable"), 404
+            confirmed_df = data_cache['confirmed_mules']
+            bfs_summary = data_cache['bfs_summary']
+            bfs_paths = data_cache['bfs_paths']
+            markov = data_cache['markov']
+
         # Build nodes from BFS paths
         nodes_dict = {}
         
@@ -344,8 +384,7 @@ def process_csv():
         for _, row in confirmed_df.iterrows():
             chain_id = int(row['chain_id'])
             
-            # Get cluster info
-            cluster_row = clusters[clusters['chain_id'] == chain_id].iloc[0] if len(clusters[clusters['chain_id'] == chain_id]) > 0 else None
+
             
             chains.append({
                 'chainId': chain_id,
@@ -381,7 +420,7 @@ def process_csv():
                     'maxHopDepth': int(bfs_summary['max_hop_depth'].max())
                 },
                 'bglr': {
-                    'clusters': int(clusters['cluster_label'].nunique()),
+                    'clusters': int(confirmed_df['cluster_label'].nunique()),
                     'confirmedMules': int(confirmed_df['confirmed_mule_chain'].sum()),
                     'avgMuleScore': float(confirmed_df['mule_score'].mean())
                 }
@@ -613,7 +652,7 @@ BGLR2_CONFIRMED_MULES = CONFIRMED_MULES_FILE
 
 sar_jobs = {}
 
-def run_sar_thread(job_id, account_id):
+def run_sar_thread(job_id, account_id, csv_path):
     """Background thread: stream ragv3.py output to terminal in real time."""
     sar_jobs[job_id] = {
         'status': 'running',
@@ -626,7 +665,7 @@ def run_sar_thread(job_id, account_id):
     print(f"\n{sep}")
     print(f"  [SAR] Job started  : {job_id}")
     print(f"  [SAR] Account ID   : {account_id}")
-    print(f"  [SAR] CSV source   : {BGLR2_CONFIRMED_MULES}")
+    print(f"  [SAR] CSV source   : {csv_path}")
     print(f"{sep}\n")
 
     try:
@@ -640,7 +679,7 @@ def run_sar_thread(job_id, account_id):
 
         # Stream stdout + stderr together so we see everything live
         process = subprocess.Popen(
-            [sar_python, SAR_SCRIPT, account_id, BGLR2_CONFIRMED_MULES],
+            [sar_python, SAR_SCRIPT, account_id, csv_path],
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,   # merge stderr → stdout
             text=True,
@@ -706,11 +745,13 @@ def sar_generate():
         if not account_id:
             return jsonify({'error': 'accountId is required'}), 400
 
-        if not os.path.exists(BGLR2_CONFIRMED_MULES):
-            return jsonify({'error': 'BGLR2 results not found – run the pipeline first'}), 400
+        directory = completed_run(body.get("jobId"))
+        if not directory:
+            return jsonify(error="Select a completed upload first"), 404
+        csv_path = str(directory / "results/confirmed_mule_chains.csv")
 
         job_id = str(uuid.uuid4())
-        thread = threading.Thread(target=run_sar_thread, args=(job_id, account_id), daemon=True)
+        thread = threading.Thread(target=run_sar_thread, args=(job_id, account_id, csv_path), daemon=True)
         thread.start()
 
         return jsonify({'jobId': job_id, 'status': 'running'}), 202

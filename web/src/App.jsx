@@ -1,7 +1,7 @@
 import React, { Suspense } from 'react';
 import Navbar from './components/layout/Navbar';
-import Hero from './components/sections/Hero';
-import SystemOverview from './components/sections/SystemOverview';
+import Workspace from './features/Workspace';
+
 import CustomCursor from './components/ui/CustomCursor';
 import Preloader from './components/ui/Preloader';
 import { AnimatePresence } from 'framer-motion';
@@ -12,12 +12,19 @@ import ErrorBoundary from './features/transaction-analysis/components/ErrorBound
 
 const TransactionAnalysis = React.lazy(() => import('./features/transaction-analysis/components/TransactionAnalysis'));
 const SARInvestigation = React.lazy(() => import('./features/sar/SARInvestigation'));
-const SpiralVerification = React.lazy(() => import('./features/spiral/SpiralVerification'));
+
 
 function App() {
   const [authenticated, setAuthenticated] = React.useState(false);
   const [loading, setLoading] = React.useState(true);
   const [currentPage, setCurrentPage] = React.useState('home');
+  const [run, setRun] = React.useState(() => sessionStorage.getItem('run'));
+  const openRun = React.useCallback(id => {
+    sessionStorage.setItem('run', id);
+    sessionStorage.removeItem('subject');
+    setRun(id);
+    window.location.hash = 'home';
+  }, []);
   // const { initAudio, playClick, playHover } = useAudioSystem();
 
   // Listen for hash changes
@@ -55,51 +62,17 @@ function App() {
           {/* Vignette */}
           <div className="fixed inset-0 pointer-events-none z-[9998] bg-[radial-gradient(circle_at_center,transparent_0%,rgba(0,0,0,0.4)_100%)]"></div>
 
-          <Navbar />
-
+          <Navbar page={currentPage} ready={!!run} />
           <main>
-            {currentPage === 'home' && (
-              <>
-                <Suspense fallback={<div className="h-screen w-full flex items-center justify-center text-[#6FFAFF]">INITIALIZING...</div>}>
-                  <Hero />
-                </Suspense>
-
-                <Suspense fallback={null}>
-                  <SystemOverview />
-                </Suspense>
-              </>
-            )}
-
-            {currentPage === 'analysis' && (
-              <Suspense fallback={<div className="h-screen w-full flex items-center justify-center text-[#6FFAFF]">LOADING ANALYSIS...</div>}>
-                <ErrorBoundary>
-                  <TransactionAnalysis />
-                </ErrorBoundary>
-              </Suspense>
-            )}
-
-            {currentPage === 'sar' && (
-              <Suspense fallback={<div className="h-screen w-full flex items-center justify-center text-[#6FFAFF]">LOADING SAR ENGINE...</div>}>
-                <ErrorBoundary>
-                  <SARInvestigation />
-                </ErrorBoundary>
-              </Suspense>
-            )}
-
-            {currentPage === 'spiral' && (
-              <Suspense fallback={<div className="h-screen w-full flex items-center justify-center text-[#6FFAFF]">LOADING SPIRAL VERIFICATION...</div>}>
-                <ErrorBoundary>
-                  <SpiralVerification />
-                </ErrorBoundary>
-              </Suspense>
-            )}
-
-            {/* Brand Footer */}
-            <footer className="fixed bottom-0 left-0 w-full py-6 text-center z-40 pointer-events-none">
-              <p className="text-[10px] text-[#6FFAFF]/40 font-[Inter] uppercase tracking-[0.3em]">
-                DETECTRA – The Intelligence Layer of India's Financial System
-              </p>
-            </footer>
+            <Suspense fallback={<div className="pt-32 text-center">Loading workspace…</div>}>
+              <ErrorBoundary key={currentPage}>
+                {currentPage === 'analysis' || (run && currentPage === 'network')
+                  ? <TransactionAnalysis existing={currentPage === 'network' ? run : null} onReady={openRun} />
+                  : run && currentPage === 'sar'
+                    ? <SARInvestigation />
+                    : <Workspace run={run} review={currentPage === 'review'} />}
+              </ErrorBoundary>
+            </Suspense>
           </main>
         </>
       )}
