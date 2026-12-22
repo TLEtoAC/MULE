@@ -141,3 +141,20 @@ class PipelineTests(unittest.TestCase):
                     response = client.get(endpoint)
                     self.assertEqual(response.status_code, 200, response.data)
                 self.assertEqual(client.post("/process").status_code, 200)
+
+
+class TargetTuningTests(unittest.TestCase):
+    def test_only_tuning_scores_affect_cutoff(self):
+        import pandas as pd
+        from detection.fusion import tune_target
+
+        labels = pd.Series([0, 1] * 30)
+        scores = labels * .2 + .1
+        cutoff, tune, report = tune_target(labels, scores, .5)
+        self.assertEqual(report['held_out']['accuracy'], 1)
+        self.assertEqual(report['original']['tp'], 0)
+        self.assertEqual(report['held_out']['accounts'] + len(tune), len(labels))
+        scores.loc[labels.index.difference(tune)] = 0
+        self.assertEqual(tune_target(labels, scores, .5)[0], cutoff)
+        with self.assertRaises(ValueError):
+            tune_target(None, scores, .5)

@@ -74,3 +74,40 @@ Each row tests one whole file after training on the other two. The two columns c
 The Brier score is the average squared difference between a predicted probability and the actual 0 or 1 label. Lower is better. For the selected classifiers, rescaling worsened it on every file, from 0.075 to 0.130 on D2, 0.399 to 0.631 on Small and 0.048 to 0.166 on Timestamp matched. Pooled calibration is therefore optional.
 
 A separate stress test trained on the three original files and scored 300 newly generated owners (seed 45, 2% mules). The all-classifier search selected a model that found 3 of 6 mules and raised 65 false alarms. The Phase 9 reference found 0 of 6 and raised 17 false alarms. This small test has few positives and significant uncertainty. The results give no basis for assuming that a saved cutoff transfers safely between populations.
+
+## Optional target cutoff adjustment
+
+The three repository snapshots all scored 100% accuracy on the selected model's
+within-file account split in this rerun. This leaves little room to measure
+improvements there. The older tracked verdict CSV lacks current score fields.
+Regenerate it with the runner before comparing results.
+
+Train a source bundle normally. To evaluate a separate labelled target population run
+
+```sh
+python run_pipeline_all.py --input target.csv --model source/results/detector.joblib --retune --output trial
+```
+
+This freezes the estimator, feature transformations and probability mapping.
+On a stratified 30% target sample (seed 42), choose the raw cutoff with the fewest
+classification errors subject to missing no more positives than the original.
+Break ties by fewer misses then proximity to the original. The remaining owners
+supply both comparisons in metrics.json. The graph shares unlabelled context
+within a snapshot. The source model is left intact. Use trial/results/adapted.joblib
+only after reviewing errors and validating on fresh data. Normal prediction
+does not read labels to adjust its cutoff.
+
+| Source to target | Original accuracy | Adjusted accuracy | False alarms before / after | Misses before / after |
+|---|---:|---:|---:|---:|
+| Small to D2 | 80.14% | 81.01% | 121 / 113 | 17 / 19 |
+| Matched to D2 | 86.76% | 84.32% | 43 / 91 | 49 / 18 |
+| D2 to Small | 92.84% | 97.71% | 0 / 1 | 25 / 7 |
+| Matched to Small | 77.65% | 98.28% | 78 / 5 | 0 / 1 |
+| D2 to Matched | 93.14% | 92.26% | 4 / 3 | 43 / 50 |
+| Small to Matched | 58.10% | 58.98% | 276 / 267 | 11 / 14 |
+
+These exploratory comparisons used the default single-file source training
+and synthetic uploads. Several cutoff strategies were explored on these files.
+The recall constraint applies only to tuning owners. The results show why
+automatic promotion is unsafe. Check population overlap and test on independent,
+later statements before deployment.

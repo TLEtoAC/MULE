@@ -30,8 +30,32 @@ def fit_candidates(tables, y, test):
     return choice, models, report
 
 
-def detect(events, labels=None, bundle=None, epochs=30, adaptive=False):
+def tune_target(labels, raw, original):
+    """Fit a cutoff on 30% of labelled target owners, audit on the other 70%."""
+    audit, tune = split(labels)
+    # Count errors at every distinct boundary, including the source decision.
+    ordered = raw.loc[tune].sort_values()
+    hits = np.r_[0, labels.loc[ordered.index].cumsum()]
+    cutoffs = np.unique(np.r_[ordered.values, original])
+    below = ordered.searchsorted(cutoffs)
+    missed = hits[below]
+    false_alarms = len(tune) - below - (hits[-1] - missed)
+    baseline = np.searchsorted(cutoffs, original)
+    # Minimise errors without missing more positives on the tuning subset.
+    errors = np.where(missed <= missed[baseline], missed + false_alarms, np.inf)
+    best = np.lexsort((np.abs(cutoffs - original), missed, errors))[0]
+    cutoff = float(cutoffs[best])
+    scores = raw.loc[audit]
+    def evaluate(t):
+        return metrics(labels.loc[audit], scores, scores >= t)
+    return cutoff, tune, dict(original=evaluate(original), held_out=evaluate(cutoff),
+                              tuning_accounts=len(tune))
+
+
+def detect(events, labels=None, bundle=None, epochs=30, adaptive=False, retune=False):
     training = bundle is None
+    if training and retune:
+        raise ValueError("Target tuning requires a frozen source model")
     if training:
         train, test = split(labels)
     print("STAGE 1: Markov Steady-State Computation", flush=True)
@@ -62,6 +86,9 @@ def detect(events, labels=None, bundle=None, epochs=30, adaptive=False):
     model, cutoff, calibration = bundle["models"][choice]
     x = tables[choice.split(":")[0]]
     p = model.predict_proba(x)[:, 1]
+    if retune:
+        cutoff, tune, report[choice] = tune_target(labels, pd.Series(p, index=x.index), cutoff)
+        bundle = {**bundle, "models": {**bundle["models"], choice: (model, cutoff, calibration)}}
     score = probability(p, calibration)
     threshold = probability([cutoff], calibration)[0]
     baseline, t, _ = bundle["models"]["behaviour"]
@@ -73,6 +100,8 @@ def detect(events, labels=None, bundle=None, epochs=30, adaptive=False):
                                 risk_score=score, threshold=threshold, model=choice), index=x.index)
     verdict["review_rank"] = verdict.risk_score.rank(method="min", ascending=False).astype(int)
     verdict["split"] = np.where(x.index.isin(test), "test", "train") if training else "predict"
+    if retune:
+        verdict["split"] = np.where(x.index.isin(tune), "tune", "test")
     if ":" in choice:
         # Tree importance is global, never present it as a local explanation.
         top = np.argsort(-np.asarray(model.feature_importances_))[:3]

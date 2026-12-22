@@ -37,7 +37,7 @@ def transactions(path):
 
 def metrics(y, score, predicted):
     tn, fp, fn, tp = confusion_matrix(y, predicted, labels=[0, 1]).ravel()
-    return dict(accounts=len(y), tp=int(tp), fp=int(fp), fn=int(fn), tn=int(tn),
+    return dict(accounts=len(y), accuracy=float((tp + tn) / len(y)), tp=int(tp), fp=int(fp), fn=int(fn), tn=int(tn),
                 precision=precision_score(y, predicted, zero_division=0),
                 recall=recall_score(y, predicted, zero_division=0),
                 f2=fbeta_score(y, predicted, beta=2, zero_division=0),
