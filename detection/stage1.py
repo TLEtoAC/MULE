@@ -78,3 +78,47 @@ def expanded_features(states, prior, strength=5):
     pi = np.linalg.solve(system, np.r_[np.zeros(8), 1])
     return {**{f"nine_pi_{i+1}": v for i, v in enumerate(pi)},
             **{f"nine_p{i+1}{j+1}": p[i, j] for i, j in np.ndindex(p.shape)}}
+
+
+def duration_matrix(states):
+    """Mean observed run length before each exit i→j. Zero denotes no observed exit."""
+    changes = np.flatnonzero(np.diff(states)) + 1
+    lengths = np.diff(np.r_[0, changes])
+    exits = (states[changes - 1], states[changes])
+    total = np.zeros((9, 9))
+    support = np.zeros_like(total)
+    np.add.at(total, exits, lengths)
+    np.add.at(support, exits, 1)
+    return total / np.maximum(support, 1)
+
+
+def blocks(events, train=None, settings=None):
+    """Build cumulative feature blocks and keep duration matrices separately addressable."""
+    from detection.behaviour import behaviour
+
+    if settings is None:
+        base, limits = behaviour(events, train, adaptive=False)
+        settings = dict(limits=limits, priors={})
+    else:
+        limits = settings["limits"]
+        base, _ = behaviour(events, limits=limits)
+    groups = [[], [], []]
+    for freq, prefix in [("W", "weekly_"), ("D", "daily_")]:
+        samples = list(paths(events, freq, limits))
+        sequences = {a: expanded_states(x, lim) for a, x, lim in samples}
+        if train is not None:
+            settings["priors"][freq] = population_prior(sequences[a] for a in train)
+        prior = settings["priors"][freq]
+        extra = {a: remaining_tpm(x, lim) for a, x, lim in samples}
+        expanded = {a: expanded_features(seq, prior) for a, seq in sequences.items()}
+        durations = {a: duration_matrix(seq).ravel() for a, seq in sequences.items()}
+        for group, values in zip(groups, [extra, expanded, durations]):
+            table = pd.DataFrame.from_dict(values, orient="index")
+            if values is durations:
+                table.columns = [f"duration_{i+1}_{j+1}" for i, j in np.ndindex(9, 9)]
+            group.append(table.add_prefix(prefix))
+    extra, expanded, duration = [pd.concat(parts, axis=1) for parts in groups]
+    differences = pd.DataFrame({
+        f"gap_pi_{i}": (expanded[f"weekly_nine_pi_{i}"] -
+                        expanded[f"daily_nine_pi_{i}"]).abs() for i in range(1, 10)})
+    return [base, event_features(events), extra, expanded, duration.join(differences)], settings

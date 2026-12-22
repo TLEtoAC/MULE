@@ -32,3 +32,10 @@ class StageOneTests(unittest.TestCase):
         pi = np.array(list(row.values())[:9])
         np.testing.assert_allclose(pi @ prior, pi)
         self.assertAlmostEqual(pi.sum(), 1)
+
+    def test_duration_by_destination(self):
+        d = s.duration_matrix(np.array([0, 0, 1, 0, 1, 1, 1, 0, 0]))
+        self.assertEqual(d[0, 1], 1.5)
+        self.assertEqual(d[1, 0], 2)
+        self.assertEqual(np.count_nonzero(d), 2)
+        self.assertFalse(s.duration_matrix(np.array([4])).any())
