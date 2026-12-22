@@ -96,9 +96,10 @@ def detect(events, labels=None, bundle=None, epochs=30, adaptive=False, retune=F
                         scores=pd.Series(p, index=x.index), original=float(cutoff))
     if method != "fixed":
         from detection.thresholds import choose
-        cutoff, fallback = choose(snapshot, method)
+        details = {}
+        cutoff, fallback = choose(snapshot, method, details)
         report["threshold_policy"] = dict(method=method, original=snapshot["original"],
-                                          raw_cutoff=cutoff, fallback=fallback)
+                                          raw_cutoff=cutoff, fallback=fallback, **details)
     if retune:
         cutoff, tune, report[choice] = tune_target(labels, pd.Series(p, index=x.index), cutoff)
         bundle = {**bundle, "models": {**bundle["models"], choice: (model, cutoff, calibration)}}

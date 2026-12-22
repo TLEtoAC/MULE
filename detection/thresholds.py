@@ -3,7 +3,7 @@ import numpy as np
 from scipy.stats import genpareto
 from sklearn.mixture import GaussianMixture
 
-METHODS = ("fixed", "otsu", "gmm", "evt", "percentile", "learned")
+METHODS = ("fixed", "otsu", "gmm", "evt", "percentile", "learned", "hybrid")
 
 
 def otsu(scores):
@@ -33,7 +33,34 @@ def mixture(scores):
     return (candidates[0] if gain > 0 and len(candidates) == 1 else None), info
 
 
-def choose(snapshot, method):
+def hybrid(snapshot, details):
+    """Blend raw cutoffs by distribution separation and historical support."""
+    from detection.learn_cutoff import supported_prediction
+
+    scores = snapshot["scores"]
+    fixed = snapshot["original"]
+    boundary, info = mixture(scores)
+    learned, reason, support = supported_prediction(snapshot, (boundary, info))
+    # Use per-owner evidence so larger files do not automatically dominate.
+    strength = 0.
+    if boundary is not None:
+        separation = info["gmm_separation"]
+        gain = info["gmm_gain"] / len(scores)
+        strength = float(-np.expm1(-gain) * separation / (1 + separation))
+    residual = (1 - strength) * (1 - support)
+    total = strength + support + residual
+    weights = dict(gmm=strength / total, learned=support / total, fixed=residual / total)
+    if details is not None:
+        details.update(weights=weights, gmm_cutoff=boundary, learned_cutoff=None if reason else learned,
+                       learned_exclusion=reason)
+    if not (strength or support):
+        return fixed, "neither dynamic estimate supported"
+    cutoff = (weights["gmm"] * (boundary if boundary is not None else fixed)
+              + weights["learned"] * learned + weights["fixed"] * fixed)
+    return float(np.clip(cutoff, 0, 1)), None
+
+
+def choose(snapshot, method, details=None):
     x = np.asarray(snapshot["scores"])
     fixed = snapshot["original"]
     if method not in METHODS:
@@ -41,7 +68,11 @@ def choose(snapshot, method):
     if method == "fixed":
         return fixed, None
     if len(x) < 30 or np.ptp(x) < 1e-8:
+        if method == "hybrid" and details is not None:
+            details["weights"] = dict(gmm=0., learned=0., fixed=1.)
         return fixed, "insufficient score variation or accounts"
+    if method == "hybrid":
+        return hybrid(snapshot, details)
     if method == "learned":
         from detection.learn_cutoff import predict
         return predict(snapshot)
