@@ -123,7 +123,8 @@ def run_pipeline_thread(job_id, input_csv):
     try:
         command = [sys.executable, 'run_pipeline_all.py', '--input', input_csv, '--output', os.path.dirname(os.path.dirname(input_csv))]
         if os.getenv("MULE_MODEL"):
-            command.extend(["--model", os.environ["MULE_MODEL"]])
+            command.extend(["--model", os.environ["MULE_MODEL"], "--profile",
+                            "--threshold", os.getenv("MULE_THRESHOLD", "fixed")])
         process = subprocess.Popen(
             command,
             cwd=BASE_DIR,

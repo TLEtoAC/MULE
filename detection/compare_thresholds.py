@@ -17,11 +17,13 @@ def score(events, bundle):
     return snapshot
 
 
-def compare(snapshot, truth, methods=METHODS):
+def compare(snapshot, truth, methods=None):
     if truth is None:
         raise ValueError("Benchmarking requires held-out labels")
     scores = snapshot["scores"]
     rows = []
+    if methods is None:
+        methods = [m for m in METHODS if m != "learned" or snapshot.get("policy") is not None]
     for method in methods:
         t, reason = choose(snapshot, method)
         flags = scores >= t

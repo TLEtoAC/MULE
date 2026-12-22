@@ -92,7 +92,7 @@ def detect(events, labels=None, bundle=None, epochs=30, adaptive=False, retune=F
         snapshot = {}
     if snapshot is not None:
         from detection.population import profile
-        snapshot.update(profile=profile(events, base, flow, p),
+        snapshot.update(policy=bundle.get("policy"), profile=profile(events, base, flow, p),
                         scores=pd.Series(p, index=x.index), original=float(cutoff))
     if method != "fixed":
         from detection.thresholds import choose

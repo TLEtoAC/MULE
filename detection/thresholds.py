@@ -3,7 +3,7 @@ import numpy as np
 from scipy.stats import genpareto
 from sklearn.mixture import GaussianMixture
 
-METHODS = ("fixed", "otsu", "gmm", "evt", "percentile")
+METHODS = ("fixed", "otsu", "gmm", "evt", "percentile", "learned")
 
 
 def otsu(scores):
@@ -42,6 +42,9 @@ def choose(snapshot, method):
         return fixed, None
     if len(x) < 30 or np.ptp(x) < 1e-8:
         return fixed, "insufficient score variation or accounts"
+    if method == "learned":
+        from detection.learn_cutoff import predict
+        return predict(snapshot)
     if method == "otsu":
         return otsu(x), None
     if method == "percentile":
