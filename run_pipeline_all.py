@@ -11,21 +11,30 @@ from detection.evaluation import transactions
 from detection.fusion import detect
 from detection.output import review_tables
 from detection.thresholds import METHODS
+from detection.cluster_calibration import METHODS as CALIBRATIONS
 
 
-def run(path, output, model=None, epochs=30, adaptive=False, retune=False, profile=False, method="fixed"):
+def run(path, output, model=None, epochs=30, adaptive=False, retune=False, profile=False, method="fixed",
+        stage1_phase=None, cluster_method="blend", feature_phase=4):
     if retune and model and Path(model).resolve() == (output / "results/adapted.joblib").resolve():
         raise ValueError("Use a separate output directory to preserve the source model")
     events, labels = transactions(path)
     bundle = joblib.load(model) if model else None
     snapshot = {} if profile else None
-    fitted, report, markov, verdict, graph, z = detect(events, labels, bundle, epochs, adaptive=adaptive, retune=retune, snapshot=snapshot, method=method)
+    fitted, report, markov, verdict, graph, z = detect(
+        events, labels, bundle, epochs, adaptive=adaptive, retune=retune,
+        snapshot=snapshot, method=method, stage1_phase=stage1_phase,
+        cluster_method=cluster_method, feature_phase=feature_phase)
     paths, summary, clusters, confirmed = review_tables(graph, z, verdict)
     markov["label"] = np.where(verdict.bglr_pred, "mule", "normal")
     markov["risk_score"] = verdict.risk_score
     markov["split"] = verdict.split
     results = output / "results"
     results.mkdir(exist_ok=True, parents=True)
+    duration = markov.filter(regex=r"^(daily|weekly)_duration_")
+    if len(duration.columns):
+        duration.to_csv(results / "duration_matrices.csv")
+        markov = markov.drop(columns=duration.columns)
     markov.to_csv(output / "markov_steady_states.csv")
     paths.to_csv(output / "bfs_transaction_paths.csv", index=False)
     summary.to_csv(output / "bfs_chain_summary.csv", index=False)
@@ -54,7 +63,18 @@ if __name__ == "__main__":
     parser.add_argument("--retune", action="store_true", help="Tune frozen cutoff on labelled target accounts")
     parser.add_argument("--profile", action="store_true", help="Write label-free population summaries")
     parser.add_argument("--threshold", choices=METHODS, default="fixed")
+    parser.add_argument("--stage1-phase", type=int, choices=range(6),
+                        help="Train the standalone behavioural classifier through this phase")
+    parser.add_argument("--cluster-method", choices=CALIBRATIONS)
+    parser.add_argument("--feature-phase", type=int, choices=range(5),
+                        help="Feature blocks to use for Phase 5 calibration (default 4)")
     args = parser.parse_args()
+    if args.feature_phase is not None and args.stage1_phase != 5:
+        parser.error("--feature-phase requires --stage1-phase 5")
+    if args.cluster_method and args.stage1_phase != 5:
+        parser.error("--cluster-method requires --stage1-phase 5")
+    if args.stage1_phase is not None and (args.model or args.adaptive):
+        parser.error("--stage1-phase trains a new bundle with population limits")
     if args.threshold != "fixed" and (not args.model or args.retune):
         parser.error("Dynamic cutoffs require --model without --retune")
     if args.retune and not args.model:
@@ -62,4 +82,6 @@ if __name__ == "__main__":
     if args.model and args.adaptive:
         parser.error("A saved model already defines its thresholds")
     torch.set_num_threads(1)
-    run(args.input, args.output, args.model, adaptive=args.adaptive, retune=args.retune, profile=args.profile, method=args.threshold)
+    run(args.input, args.output, args.model, adaptive=args.adaptive, retune=args.retune, profile=args.profile, method=args.threshold,
+        stage1_phase=args.stage1_phase, cluster_method=args.cluster_method or "blend",
+        feature_phase=4 if args.feature_phase is None else args.feature_phase)
