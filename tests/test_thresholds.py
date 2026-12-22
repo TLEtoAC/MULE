@@ -62,3 +62,22 @@ class LearnedTests(unittest.TestCase):
         zero = compare(snap, truth*0)
         self.assertEqual(zero[0]["fp"], 40)
         self.assertNotIn("recall", zero[0])
+
+    def test_hybrid_weights_follow_population_support(self):
+        from detection.learn_cutoff import fit
+        from detection.thresholds import choose
+        scores = pd.Series(np.r_[np.linspace(.1, .2, 50), np.linspace(.8, .9, 50)])
+        histories = [(dict(profile=dict(volume=i), scores=scores, original=.7),
+                      (scores > .5).astype(int)) for i in range(6)]
+        policy = fit(histories)
+        for volume in (0, 100):
+            snap = dict(histories[0][0], profile=dict(volume=volume), policy=policy)
+            details = {}
+            t, reason = choose(snap, "hybrid", details)
+            w = details["weights"]
+            self.assertIsNone(reason)
+            self.assertAlmostEqual(sum(w.values()), 1)
+            self.assertGreater(w["gmm"], 0)
+            self.assertEqual(w["learned"] > 0, volume == 0)
+            self.assertAlmostEqual(t, w["fixed"]*.7 + w["gmm"]*details["gmm_cutoff"]
+                                   + w["learned"]*(details["learned_cutoff"] or 0))

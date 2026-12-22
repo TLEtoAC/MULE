@@ -61,6 +61,32 @@ farther than 1.5 times the 95th percentile of historical leave-one-out nearest
 distances. This heuristic can miss changes in the relationship between scores and
 labels. A supported profile does not guarantee improved performance.
 
+## Dynamic hybrid
+
+Pass --threshold hybrid with a learned bundle or set MULE_THRESHOLD=hybrid
+and MULE_MODEL to the learned bundle for uploads. The weights change with
+the unlabelled snapshot. They are heuristics, not calibrated probabilities.
+
+- GMM strength G is (1 − exp(−BIC gain / owners)) × separation / (1 + separation).
+  An unsupported intersection receives zero weight.
+- Learned support L is max(0, 1 − nearest historical distance / radius).
+  If the radius is zero only an exact match receives support.
+- The saved cutoff receives residual strength (1 − G)(1 − L).
+  Normalize all three strengths to sum to one and average the raw cutoffs.
+  If both signals are unsupported, use the saved cutoff alone.
+
+Inspect evaluation.threshold_policy in metrics.json for the actual weights,
+cutoffs and any exclusion. The method requires no labels on the upload.
+
+On the six audit comparisons, all learned weights were zero because the
+populations were outside historical support. Gains there came from blending
+GMM with the saved cutoff. Mean recall rose when weighting each comparison
+equally, but pooled recall fell from 1495/1640 (91.16%) to 1484/1640 (90.49%).
+The hybrid missed 11 additional positives while avoiding 104 false alarms.
+On 48 generated transfers where the learned predictor was supported, mean
+accuracy reached 57.56%, recall 58.84% and F2 36.62%. The zero-positive
+tests produced 527 false alarms. Keep the hybrid experimental.
+
 ## Reproducible synthetic comparison
 
 Install detection/boosting-requirements.txt for the optional comparison including
@@ -95,6 +121,7 @@ are summed across 3,458 evaluations, including repeated owners.
 | EVT | 63.22% | 85.20% | 18.34% | 18.07% | 151 | 1,236 |
 | Percentile | 62.05% | 87.58% | 15.87% | 18.80% | 37 | 1,430 |
 | Learned | 81.44% | 77.69% | 88.72% | 84.02% | 522 | 145 |
+| Dynamic hybrid | 85.22% | 82.73% | 91.32% | 88.62% | 418 | 156 |
 | Supervised retuning | 85.43% | 83.99% | 93.59% | 90.78% | 480 | 109 |
 
 GMM removed 305 false alarms but missed 161 additional positives. Learned fell

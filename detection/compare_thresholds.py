@@ -23,7 +23,7 @@ def compare(snapshot, truth, methods=None):
     scores = snapshot["scores"]
     rows = []
     if methods is None:
-        methods = [m for m in METHODS if m != "learned" or snapshot.get("policy") is not None]
+        methods = [m for m in METHODS if m not in ("learned", "hybrid") or snapshot.get("policy") is not None]
     for method in methods:
         t, reason = choose(snapshot, method)
         flags = scores >= t

@@ -17,9 +17,9 @@ from sklearn.preprocessing import StandardScaler
 from detection.thresholds import mixture
 
 
-def features(snapshot):
+def features(snapshot, fitted=None):
     x = np.asarray(snapshot["scores"])
-    t, info = mixture(x)
+    t, info = mixture(x) if fitted is None else fitted
     return {**snapshot["profile"], **info, "intersection": t if t is not None else snapshot["original"]}
 
 
@@ -63,16 +63,24 @@ def fit(histories, catboost=False):
                 scaler=scaler, reference=reference, radius=float(radius))
 
 
-def predict(snapshot):
+def supported_prediction(snapshot, fitted=None):
     policy = snapshot.get("policy")
     if policy is None:
         raise ValueError("The supplied bundle has no learned cutoff. Run detection.learn_cutoff first")
-    x = pd.DataFrame([features(snapshot)])
+    x = pd.DataFrame([features(snapshot, fitted)])
     z = policy["scaler"].transform(x)
-    if cdist(z, policy["reference"]).min() > policy["radius"]:
-        return snapshot["original"], "population outside historical support"
+    distance = float(cdist(z, policy["reference"]).min())
+    radius = policy["radius"]
+    if distance > radius:
+        return snapshot["original"], "population outside historical support", 0.
     value = policy["estimator"].predict(x)[0]
-    return float(np.clip(value, 0, 1)), None
+    support = 1 - distance / radius if radius else 1.
+    return float(np.clip(value, 0, 1)), None, support
+
+
+def predict(snapshot):
+    cutoff, reason, _ = supported_prediction(snapshot)
+    return cutoff, reason
 
 
 if __name__ == "__main__":
