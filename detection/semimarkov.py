@@ -83,3 +83,18 @@ def frequent(frames, train):
     observed = both(frames).loc[train].gt(0).sum()
     return [key for freq in ("daily", "weekly")
             for key in observed[observed > 0].filter(like=freq).nlargest(6).index]
+
+
+def distributions(data):
+    """Pool completed runs by state across all destinations."""
+    rows = {}
+    for prefix, items in data.items():
+        for owner, (_, _, _, lengths, origins, _, _) in items.items():
+            row = rows.setdefault(owner, {})
+            for i in range(5):
+                values = lengths[origins == i]
+                stats = (np.median(values), values.std(), values.max(), (values == 1).mean(),
+                         (values <= 3).mean()) if len(values) else (0.,)*5
+                for name, value in zip(("median", "sd", "max", "one", "within3"), stats):
+                    row[f"{prefix}_run_{i+1}_{name}"] = value
+    return pd.DataFrame.from_dict(rows, orient="index")
