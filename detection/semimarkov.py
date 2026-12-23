@@ -98,3 +98,52 @@ def distributions(data):
                 for name, value in zip(("median", "sd", "max", "one", "within3"), stats):
                     row[f"{prefix}_run_{i+1}_{name}"] = value
     return pd.DataFrame.from_dict(rows, orient="index")
+
+
+def censored(data, events, end):
+    """Assume continuous observation through the stated snapshot endpoint."""
+    last = events.groupby("account_id").timestamp.max()
+    end = pd.Timestamp(end)
+    if end < last.max():
+        raise ValueError("Observation end precedes a transaction")
+    rows = {}
+    for prefix, items in data.items():
+        freq = "D" if prefix == "daily" else "W"
+        gap = end.to_period(freq).ordinal - last.dt.to_period(freq).astype("int64")
+        for owner, (_, _, _, _, _, age, state) in items.items():
+            row = rows.setdefault(owner, {})
+            idle = gap.at[owner]
+            row[f"{prefix}_trailing_idle"] = idle
+            row[f"{prefix}_last_active_run"] = age
+            row[f"{prefix}_active_censored"] = int(idle == 0)
+            for i in range(5):
+                row[f"{prefix}_open_{i+1}"] = (idle if i == 4 else 0) if idle else (
+                    age if i == state else 0)
+    return pd.DataFrame.from_dict(rows, orient="index")
+
+
+EXPERIMENTS = ("both", "daily", "support", "bayesian", "relative", "selected",
+               "distributions", "censored")
+
+
+def features(name, frames, data, events, settings, train=None, end=None):
+    if name == "both":
+        return both(frames)
+    if name == "daily":
+        return daily(frames)
+    if name == "support":
+        return supported(frames)
+    if name in ("bayesian", "relative"):
+        if train is not None:
+            settings["duration_prior"] = prior(frames, train)
+        fn = bayesian if name == "bayesian" else relative
+        return fn(frames, settings["duration_prior"])
+    if name == "selected":
+        if train is not None:
+            settings["duration_keys"] = frequent(frames, train)
+        return both(frames)[settings["duration_keys"]]
+    if name == "distributions":
+        return distributions(data)
+    if name == "censored":
+        return censored(data, events, events.timestamp.max() if end is None else end)
+    raise ValueError("Unknown semi-Markov experiment")
