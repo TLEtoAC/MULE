@@ -46,3 +46,7 @@ def matrix_frames(data):
 
 def both(frames):
     return frames["duration"]
+
+
+def daily(frames):
+    return both(frames).filter(regex="^daily_")
