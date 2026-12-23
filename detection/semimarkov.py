@@ -76,3 +76,10 @@ def bayesian(frames, reference, strength=5):
 
 def relative(frames, reference):
     return np.log(bayesian(frames, reference) / reference)
+
+
+def frequent(frames, train):
+    """Keep six well-covered exit types per calendar without consulting labels."""
+    observed = both(frames).loc[train].gt(0).sum()
+    return [key for freq in ("daily", "weekly")
+            for key in observed[observed > 0].filter(like=freq).nlargest(6).index]
