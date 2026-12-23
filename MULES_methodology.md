@@ -233,3 +233,10 @@ times are exported separately in `results/duration_matrices.csv` for feature
 phase 4. Phase 5 calibrates account scores using behavioural clusters before
 applying a decision rule. The cluster model and the score-distribution GMM
 used for cutoff selection have separate inputs and objectives.
+
+## 8. Five-state semi-Markov experiments
+
+The [eight duration experiments](detection/SEMIMARKOV.md) branch directly from
+Phase 2. Each adds a single feature block to the five-state model. The nine-state
+expansion is excluded from the classifier. The runner exports probabilities,
+mean holding times and exit counts separately. All configurations are opt-in.
