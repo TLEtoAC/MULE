@@ -1,0 +1,48 @@
+"""Five-state holding times. Rows use the same state precedence as Phase 2."""
+import numpy as np
+import pandas as pd
+
+from detection.stage1 import counts, paths
+
+
+def runs(states):
+    changes = np.flatnonzero(np.diff(states)) + 1
+    lengths = np.diff(np.r_[0, changes])
+    exits = (states[changes - 1], states[changes])
+    total = np.zeros((5, 5))
+    n = np.zeros((5, 5), dtype=int)
+    np.add.at(total, exits, lengths)
+    np.add.at(n, exits, 1)
+    return total / np.maximum(n, 1), n, lengths, exits[0], len(states)-lengths.sum()
+
+
+def matrices(events, limits):
+    result = {}
+    for freq, prefix in (("D", "daily"), ("W", "weekly")):
+        items = {}
+        for owner, x, lim in paths(events, freq, limits):
+            a, b, n = x.T
+            states = np.select([n == 0, a > lim[0], b > lim[1], n > lim[2]],
+                               [4, 1, 2, 3], default=0)
+            c = counts(states, 5)
+            p = (c + .2) / (c.sum(axis=1, keepdims=True) + 1)
+            d, support, lengths, origins, age = runs(states)
+            items[owner] = (p, d, support, lengths, origins, age, states[-1])
+        result[prefix] = items
+    return result
+
+
+def matrix_frames(data):
+    frames = {}
+    for k, name in enumerate(("transition", "duration", "support")):
+        tables = []
+        for prefix, items in data.items():
+            columns = [f"{prefix}_{name}_{i+1}_{j+1}" for i, j in np.ndindex(5, 5)]
+            tables.append(pd.DataFrame([v[k].ravel() for v in items.values()],
+                                       index=list(items), columns=columns))
+        frames[name] = pd.concat(tables, axis=1).rename_axis("account_id")
+    return frames
+
+
+def both(frames):
+    return frames["duration"]
