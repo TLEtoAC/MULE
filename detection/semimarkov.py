@@ -50,3 +50,7 @@ def both(frames):
 
 def daily(frames):
     return both(frames).filter(regex="^daily_")
+
+
+def supported(frames):
+    return both(frames).join(np.log1p(frames["support"]))
