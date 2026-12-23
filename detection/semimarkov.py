@@ -78,11 +78,11 @@ def relative(frames, reference):
     return np.log(bayesian(frames, reference) / reference)
 
 
-def frequent(frames, train):
-    """Keep six well-covered exit types per calendar without consulting labels."""
+def frequent(frames, train, limit=6):
+    """Keep well-covered exit types per calendar without consulting labels."""
     observed = both(frames).loc[train].gt(0).sum()
     return [key for freq in ("daily", "weekly")
-            for key in observed[observed > 0].filter(like=freq).nlargest(6).index]
+            for key in observed[observed > 0].filter(like=freq).nlargest(limit).index]
 
 
 def distributions(data):
@@ -122,11 +122,57 @@ def censored(data, events, end):
     return pd.DataFrame.from_dict(rows, orient="index")
 
 
-EXPERIMENTS = ("both", "daily", "support", "bayesian", "relative", "selected",
+ORIGINAL = ("both", "daily", "support", "bayesian", "relative", "selected",
                "distributions", "censored")
 
 
+# The existing relative variant already combines smoothing and normalization.
+# (selection limit per calendar, pseudo-exit count, normalize, calendar, add support)
+COMBINATIONS = {
+    "normalized": (None, 0, True, None, False),
+    "selected-normalized": (6, 0, True, None, False),
+    "selected-bayesian": (6, 5, False, None, False),
+    "combined": (6, 5, True, None, False),
+    "combined-daily": (6, 5, True, "daily", False),
+    "combined-weekly": (6, 5, True, "weekly", False),
+    "combined-weak": (6, 1, True, None, False),
+    "combined-strong": (6, 20, True, None, False),
+    "combined-top3": (3, 5, True, None, False),
+    "combined-top9": (9, 5, True, None, False),
+    "combined-support": (6, 5, True, None, True),
+}
+EXPERIMENTS = (*ORIGINAL, *COMBINATIONS)
+
+
+def combination(name, frames, settings, train):
+    limit, strength, normalize, calendar, support = COMBINATIONS[name]
+    if train is not None:
+        settings["duration_prior"] = prior(frames, train)
+    reference = settings["duration_prior"]
+    if strength:
+        values = bayesian(frames, reference, strength)
+    else:
+        # Impute no observed exit at the reference, giving zero log deviation.
+        values = both(frames)
+        values = values.where(values.gt(0), pd.Series(reference, index=values.columns), axis=1)
+    if normalize:
+        values = np.log(values / reference)
+    if limit:
+        key = f"duration_keys_{limit}"
+        if train is not None:
+            settings[key] = frequent(frames, train, limit)
+        values = values[settings[key]]
+    if calendar:
+        values = values.filter(regex=f"^{calendar}_")
+    if support:
+        keys = values.columns.str.replace("_duration_", "_support_", regex=False)
+        values = values.join(np.log1p(frames["support"][keys]))
+    return values
+
+
 def features(name, frames, data, events, settings, train=None, end=None):
+    if name in COMBINATIONS:
+        return combination(name, frames, settings, train)
     if name == "both":
         return both(frames)
     if name == "daily":
