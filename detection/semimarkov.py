@@ -54,3 +54,21 @@ def daily(frames):
 
 def supported(frames):
     return both(frames).join(np.log1p(frames["support"]))
+
+
+def prior(frames, train):
+    """Pooled duration per exit, falling back to the origin then the calendar mean."""
+    d = both(frames).loc[train].to_numpy().reshape(-1, 2, 5, 5)
+    n = frames["support"].loc[train].to_numpy().reshape(d.shape)
+    total = (d*n).sum(axis=0)
+    count = n.sum(axis=0)
+    def mean(t, c, fallback):
+        return np.where(c > 0, t / np.maximum(c, 1), fallback)
+    calendar = mean(total.sum((1, 2)), count.sum((1, 2)), 1.)
+    origin = mean(total.sum(2), count.sum(2), calendar[:, None])
+    return mean(total, count, origin[:, :, None]).ravel()
+
+
+def bayesian(frames, reference, strength=5):
+    n = frames["support"].to_numpy()
+    return (both(frames)*n + strength*reference) / (n + strength)
