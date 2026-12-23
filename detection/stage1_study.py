@@ -20,7 +20,9 @@ from detection.thresholds import choose
 FILES = dict(D2="d2", Small="small_ts_matched", Matched="ts_matched")
 
 
-def prepare(src, directory, durations=False):
+def prepare(src, directory, durations=False, combinations=False):
+    experiments = semimarkov.EXPERIMENTS if combinations else semimarkov.ORIGINAL
+
     def read(key):
         return transactions(directory / f"synthetic_mule_transactions_{FILES[key]}.csv")
 
@@ -36,7 +38,7 @@ def prepare(src, directory, durations=False):
             frames = semimarkov.matrix_frames(data)
             extras = {name: semimarkov.features(name, frames, data, e, settings,
                                                 train if training else None)
-                      for name in semimarkov.EXPERIMENTS}
+                      for name in experiments}
             x = (x[:3], extras)
         return x, labels, TemporalGraph(e).features(labels.index), e
 
@@ -44,11 +46,15 @@ def prepare(src, directory, durations=False):
     cases.update({k: case(*read(k)) for k in FILES if k != src})
     for i in range(6):
         cases[str(i)] = case(*sample(3900+i, 250, [.02, .1, .2][i%3], [60, 120][i%2]))
+    if combinations:
+        for i in range(6):
+            cases[f"fresh{i}"] = case(*sample(7800+i, 250, [.02, .1, .2][i%3], [60, 120][i%2]))
     return cases, [case(*population(i)) for i in range(36)]
 
 
 def duration_study(src, cases, histories):
-    for variant in ("baseline", *semimarkov.EXPERIMENTS):
+    _, extras_by_variant = cases[src][0]
+    for variant in ("baseline", *extras_by_variant):
         def augment(case):
             (x, extras), labels, flow, e = case
             if variant != "baseline":
@@ -85,7 +91,8 @@ def study(src, cases, histories, variants=None):
             elif name in FILES:
                 group, ids = "audit", split(labels)[0]
             else:
-                group, ids = "stress", labels.index
+                group = "fresh" if name.startswith("fresh") else "stress"
+                ids = labels.index
             p = snap["scores"].loc[ids]
             actual = labels.loc[ids]
             rank_cut = np.sort(p[actual == 1])[-int(np.ceil(actual.sum()*.9))]
@@ -104,8 +111,11 @@ if __name__ == "__main__":
     parser.add_argument("--uploads", type=Path, default=Path("uploads"))
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--durations", action="store_true", help="Compare eight five-state experiments")
+    parser.add_argument("--combinations", action="store_true", help="Include duration combinations and fresh seeds")
     args = parser.parse_args()
+    args.durations = args.durations or args.combinations
     benchmark = duration_study if args.durations else study
     with threadpool_limits(limits=1):
-        pd.DataFrame(benchmark(args.source, *prepare(args.source, args.uploads, args.durations))).to_csv(
+        inputs = prepare(args.source, args.uploads, args.durations, args.combinations)
+        pd.DataFrame(benchmark(args.source, *inputs)).to_csv(
             args.output, index=False, float_format="%.10g")

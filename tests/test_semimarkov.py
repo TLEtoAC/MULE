@@ -67,3 +67,34 @@ class DurationTests(unittest.TestCase):
                                             duration_variant="relative")
         replay = detect(events, bundle=bundle)[3]
         np.testing.assert_allclose(verdict.risk_score, replay.risk_score)
+
+    def test_combination_identity_and_missing_exits(self):
+        settings = {}
+        train = ["a"]
+        reference = sm.prior(self.frames, train)
+        combined = sm.combination("combined", self.frames, settings, train)
+        keys = sm.frequent(self.frames, train)
+        pd.testing.assert_frame_equal(combined, sm.relative(self.frames, reference)[keys])
+        for name in ("normalized", "selected-normalized", "combined", "combined-weak"):
+            x = sm.combination(name, self.frames, {}, train)
+            np.testing.assert_allclose(x.loc["b"], 0)
+        # New target durations cannot affect selection or source priors.
+        changed = {k: v.copy() for k, v in self.frames.items()}
+        changed["duration"].at["a", "daily_duration_5_1"] = 8
+        expected = np.log((8 + 5*2) / 6 / 2)
+        replay = sm.combination("combined", changed, settings, None)
+        self.assertAlmostEqual(replay.at["a", "daily_duration_5_1"], expected)
+        self.assertListEqual(list(replay), keys)
+        extra = sm.combination("combined-support", changed, settings, None)
+        self.assertAlmostEqual(extra.at["a", "daily_support_5_1"], np.log(2))
+
+    def test_calendar_and_strength_variants(self):
+        changed = {k: v.copy() for k, v in self.frames.items()}
+        changed["duration"].at["b", "daily_duration_5_1"] = 7
+        changed["support"].at["b", "daily_support_5_1"] = 1
+        def score(name):
+            return sm.combination(name, changed, {}, ["a"]).at["b", "daily_duration_5_1"]
+        self.assertGreater(score("combined-weak"), score("combined"))
+        self.assertGreater(score("combined"), score("combined-strong"))
+        self.assertEqual(score("combined"), score("combined-daily"))
+        self.assertTrue(sm.combination("combined-weekly", changed, {}, ["a"]).empty)

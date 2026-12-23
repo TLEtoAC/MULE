@@ -117,3 +117,9 @@ python -m unittest discover -s tests
 Each source produces 450 rows. Combine in the order shown with one header.
 Within-file tests use only the source cutoff. Each cross-file and generated
 test has three decision rules sharing the same probability scores.
+
+## Follow-up experiments
+
+The [combined duration study](COMBINED_DURATIONS.md) compares selection,
+Bayesian smoothing and population-relative normalization in isolation and
+together, including additional calendar, prior strength and coverage variants.
