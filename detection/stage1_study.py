@@ -7,7 +7,7 @@ import pandas as pd
 from sklearn.metrics import log_loss
 from threadpoolctl import threadpool_limits
 
-from detection import stage1
+from detection import stage1, semimarkov
 from detection.behaviour import split
 from detection.cluster_calibration import METHODS
 from detection.evaluation import metrics, transactions
@@ -20,7 +20,7 @@ from detection.thresholds import choose
 FILES = dict(D2="d2", Small="small_ts_matched", Matched="ts_matched")
 
 
-def prepare(src, directory):
+def prepare(src, directory, durations=False):
     def read(key):
         return transactions(directory / f"synthetic_mule_transactions_{FILES[key]}.csv")
 
@@ -29,21 +29,44 @@ def prepare(src, directory):
     parts, settings = stage1.blocks(events, train)
 
     def case(e, labels, x=None):
+        training = x is not None
         x = x if x is not None else stage1.blocks(e, settings=settings)[0]
+        if durations:
+            data = semimarkov.matrices(e, settings["limits"])
+            frames = semimarkov.matrix_frames(data)
+            extras = {name: semimarkov.features(name, frames, data, e, settings,
+                                                train if training else None)
+                      for name in semimarkov.EXPERIMENTS}
+            x = (x[:3], extras)
         return x, labels, TemporalGraph(e).features(labels.index), e
 
-    cases = {k: case(*read(k)) for k in FILES if k != src}
-    cases[src] = case(events, y, parts)
+    cases = {src: case(events, y, parts)}
+    cases.update({k: case(*read(k)) for k in FILES if k != src})
     for i in range(6):
         cases[str(i)] = case(*sample(3900+i, 250, [.02, .1, .2][i%3], [60, 120][i%2]))
     return cases, [case(*population(i)) for i in range(36)]
 
 
-def study(src, cases, histories):
+def duration_study(src, cases, histories):
+    for variant in ("baseline", *semimarkov.EXPERIMENTS):
+        def augment(case):
+            (x, extras), labels, flow, e = case
+            if variant != "baseline":
+                x = [x[0], x[1].join(extras[variant]), x[2]]
+            return x, labels, flow, e
+
+        variants = [(2, None, 2), (5, "kmeans", 2)]
+        for row in study(src, {k: augment(v) for k, v in cases.items()},
+                         [augment(h) for h in histories], variants):
+            yield dict(experiment=variant, **row)
+
+
+def study(src, cases, histories, variants=None):
     parts, y, _, _ = cases[src]
     train, test = split(y)
-    variants = [(i, None, i) for i in range(5)]
-    variants.extend((5, m, d) for d in (1, 2, 4) for m in METHODS)
+    if variants is None:
+        variants = [(i, None, i) for i in range(5)]
+        variants.extend((5, m, d) for d in (1, 2, 4) for m in METHODS)
     for phase, method, depth in variants:
         fitted = stage1.fit(parts, y.loc[train], phase, method, depth)
 
@@ -80,7 +103,9 @@ if __name__ == "__main__":
     parser.add_argument("source", choices=FILES)
     parser.add_argument("--uploads", type=Path, default=Path("uploads"))
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--durations", action="store_true", help="Compare eight five-state experiments")
     args = parser.parse_args()
+    benchmark = duration_study if args.durations else study
     with threadpool_limits(limits=1):
-        pd.DataFrame(study(args.source, *prepare(args.source, args.uploads))).to_csv(
+        pd.DataFrame(benchmark(args.source, *prepare(args.source, args.uploads, args.durations))).to_csv(
             args.output, index=False, float_format="%.10g")
