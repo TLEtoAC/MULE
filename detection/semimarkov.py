@@ -72,3 +72,7 @@ def prior(frames, train):
 def bayesian(frames, reference, strength=5):
     n = frames["support"].to_numpy()
     return (both(frames)*n + strength*reference) / (n + strength)
+
+
+def relative(frames, reference):
+    return np.log(bayesian(frames, reference) / reference)
