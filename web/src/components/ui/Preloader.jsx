@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 
 const bootSequence = [
     { text: "INITIALIZING DETECTRA CORE...", delay: 0 },
-    { text: "CONNECTING TO RBI SECURE NETWORK...", delay: 800 },
+    { text: "CONNECTING TO SECURE NETWORK...", delay: 800 },
     { text: "LOADING NEURAL MODULES...", delay: 1600 },
     { text: "VERIFYING BIOMETRICS...", delay: 2200 },
     { text: "ACCESS GRANTED.", delay: 3000 },
