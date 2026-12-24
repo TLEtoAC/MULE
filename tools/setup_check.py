@@ -64,6 +64,25 @@ def groq_key():
     print("  [ok] Saved the key to SAR\\.env (this file is ignored by git)")
 
 
+def staff_account():
+    """Bank pages need a staff account. Offer to create the first one."""
+    sys.path.insert(0, str(ROOT))
+    from backend.security import _default_folder, accounts
+    if accounts(_default_folder()):
+        print("  [ok] Staff account found for the bank pages")
+        return
+    how = 'python -m backend.security add "Your name" approver'
+    if os.getenv("DETECTRA_NO_PROMPT") or not sys.stdin.isatty():
+        print(f"  [skip] No staff account: bank pages stay locked. Create one with: {how}")
+        return
+    print("  Bank pages need a staff account. You also need an authenticator app on your phone.")
+    name = input("  Your name (or press Enter to skip): ").strip()
+    if not name or subprocess.run([sys.executable, "-m", "backend.security", "add", name, "approver"], cwd=ROOT).returncode:
+        print(f"  [skip] Bank pages stay locked. Create an account later with: {how}")
+        return
+    input("  Press Enter once the key is in your authenticator app: ")
+
+
 def main():
     print(f"  Python {sys.version.split()[0]} at {sys.executable}")
     if sys.version_info < (3, 10):
@@ -75,6 +94,7 @@ def main():
     if not install(missing(SAR), "SAR"):
         print("  [warn] SAR packages failed to install. Everything else still works.")
     groq_key()
+    staff_account()
     return 0
 
 

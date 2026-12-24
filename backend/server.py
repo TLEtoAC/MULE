@@ -33,10 +33,14 @@ CHILD_ENV = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1"}
 app = Flask(__name__)
 # Max upload size: 50MB (adjust as needed)
 app.config['MAX_CONTENT_LENGTH'] = 50 * 1024 * 1024
-CORS(app)
+from backend.security import origins, protect
+CORS(app, origins=origins(), allow_headers=["Authorization", "Content-Type"])
+protect(app)
 
 from backend.consumer import public
 app.register_blueprint(public)
+from backend.aml import aml
+app.register_blueprint(aml)
 
 # File paths - relative to project root
 MARKOV_FILE = os.path.join(BASE_DIR, "markov_steady_states.csv")
@@ -49,6 +53,7 @@ UPLOAD_DIR = os.path.join(BASE_DIR, "uploads")
 # Global data cache and job tracking
 data_cache = {}
 jobs = {}
+MAX_RUNNING = 2
 
 
 def load_all_data():
@@ -204,29 +209,23 @@ def run_pipeline_thread(job_id, input_csv):
             
     except Exception as e:
         jobs[job_id]['status'] = 'error'
-        jobs[job_id]['error'] = f"Python execution error: {str(e)}"
+        print(f"[JOB {job_id}] {e}")
+        jobs[job_id]['error'] = 'The analysis could not run. See the server log.'
 
 
 @app.route('/health', methods=['GET'])
 def health_check():
     """Health check endpoint"""
-    return jsonify({
-        'status': 'ok',
-        'data_loaded': len(data_cache) > 0,
-        'files': {
-            'markov': len(data_cache.get('markov', [])),
-            'bfs_paths': len(data_cache.get('bfs_paths', [])),
-            'bfs_summary': len(data_cache.get('bfs_summary', [])),
-            'clusters': len(data_cache.get('clusters', [])),
-            'confirmed_mules': len(data_cache.get('confirmed_mules', []))
-        }
-    })
+    return jsonify(status='ok')
 
 
 @app.route('/upload', methods=['POST'])
 def upload_csv():
     """Receive CSV upload and start processing"""
     try:
+        # Each analysis loads a large model. Too many at once can exhaust the server's memory.
+        if sum(job['status'] == 'running' for job in list(jobs.values())) >= MAX_RUNNING:
+            return jsonify(error='Other uploads are still being analysed. Try again shortly.'), 429
         if 'file' not in request.files:
             return jsonify({'error': 'No file part in request'}), 400
         file = request.files['file']
@@ -258,7 +257,8 @@ def upload_csv():
             'message': 'Upload successful, pipeline running...'
         }), 202
     except Exception as e:
-        return jsonify({'error': str(e)}), 500
+        app.logger.exception('Request failed')
+        return jsonify({'error': 'Internal server error'}), 500
 
 
 @app.route('/status/<job_id>', methods=['GET'])
@@ -283,6 +283,16 @@ def get_status(job_id):
 def completed_run(job_id):
     if isinstance(job_id, str) and jobs.get(job_id, {}).get("status") == "complete":
         return Path(UPLOAD_DIR) / job_id
+
+
+def aml_source(job_id):
+    """Statement file and results folder of a completed upload, for the AML desk."""
+    directory = completed_run(job_id)
+    if directory:
+        return directory / "input" / jobs[job_id]["filename"], directory / "results"
+
+
+app.config["RESOLVE_RUN"] = aml_source
 
 
 @app.get("/workspace/<job_id>")
@@ -458,7 +468,8 @@ def process_csv():
         print(f"Error processing: {str(e)}")
         import traceback
         traceback.print_exc()
-        return jsonify({'error': str(e)}), 500
+        app.logger.exception('Request failed')
+        return jsonify({'error': 'Internal server error'}), 500
 
 
 @app.route('/chain/<int:chain_id>', methods=['GET'])
@@ -561,7 +572,8 @@ def get_chain_details(chain_id):
         print(f"Error getting chain details: {str(e)}")
         import traceback
         traceback.print_exc()
-        return jsonify({'error': str(e)}), 500
+        app.logger.exception('Request failed')
+        return jsonify({'error': 'Internal server error'}), 500
 
 
 @app.route('/account/<account_id>', methods=['GET'])
@@ -605,7 +617,8 @@ def get_account_details(account_id):
         print(f"Error getting account details: {str(e)}")
         import traceback
         traceback.print_exc()
-        return jsonify({'error': str(e)}), 500
+        app.logger.exception('Request failed')
+        return jsonify({'error': 'Internal server error'}), 500
 
 
 @app.route('/statistics', methods=['GET'])
@@ -659,7 +672,8 @@ def get_statistics():
         print(f"Error getting statistics: {str(e)}")
         import traceback
         traceback.print_exc()
-        return jsonify({'error': str(e)}), 500
+        app.logger.exception('Request failed')
+        return jsonify({'error': 'Internal server error'}), 500
 
 
 
@@ -749,7 +763,7 @@ def run_sar_thread(job_id, account_id, csv_path):
     except Exception as e:
         print(f"  [SAR] ✗ Exception: {e}\n")
         sar_jobs[job_id]['status'] = 'error'
-        sar_jobs[job_id]['error'] = str(e)
+        sar_jobs[job_id]['error'] = 'SAR generation failed. See the server log.'
 
 
 
@@ -774,7 +788,8 @@ def sar_generate():
 
         return jsonify({'jobId': job_id, 'status': 'running'}), 202
     except Exception as e:
-        return jsonify({'error': str(e)}), 500
+        app.logger.exception('Request failed')
+        return jsonify({'error': 'Internal server error'}), 500
 
 
 @app.route('/sar/status/<job_id>', methods=['GET'])
@@ -835,7 +850,8 @@ def spiral_verify():
     except Exception as e:
         import traceback
         traceback.print_exc()
-        return jsonify({'error': str(e)}), 500
+        app.logger.exception('Request failed')
+        return jsonify({'error': 'Internal server error'}), 500
 
 
 @app.errorhandler(404)

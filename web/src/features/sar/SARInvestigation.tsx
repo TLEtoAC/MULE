@@ -29,7 +29,7 @@ interface SARResult {
 }
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
-const API = 'http://localhost:5001';
+import { staffFetch } from '../auth/session';
 
 function classifyType(sarText: string): 'Layering' | 'Smurfing' | 'LowRisk' {
   const t = sarText.toLowerCase();
@@ -239,7 +239,7 @@ export default function SARInvestigation() {
     stopPolling();
     pollingRef.current = setInterval(async () => {
       try {
-        const res = await fetch(`${API}/sar/status/${jid}`);
+        const res = await staffFetch(`/sar/status/${jid}`);
         const data = await res.json();
         if (data.status === 'complete') {
           stopPolling();
@@ -262,7 +262,7 @@ export default function SARInvestigation() {
     setResult(null);
     setErrorMsg('');
     try {
-      const res = await fetch(`${API}/sar/generate`, {
+      const res = await staffFetch(`/sar/generate`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ jobId: sessionStorage.getItem('run'), accountId: accountId.trim() }),

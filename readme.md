@@ -209,6 +209,63 @@ Compliance rules:
 
 Run tests with `python -m unittest discover -s tests -t .`.
 
+## AML desk (bank staff, `#aml`)
+
+- **Alerts** (`detection/aml.py`) combine the model, mule types, layering chains, circular flows and links to
+  flagged accounts. High means the model and a named pattern agree. Only high alerts offer a hold directly.
+- **Trace stolen money** (`detection/tracing.py`) follows chosen fraud payments forward and shows where the money
+  was last seen, here or at another bank. It assumes fraud money leaves first. Statements have no balances, so
+  amounts are upper limits.
+- **Holds** (`backend/holds.py`, `backend/aml.py`) record the debit-hold process in
+  [RBI/2026-27/311](https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=13763&Mode=0) of 27 November 2026,
+  in force from 1 July 2027 or earlier if the bank adopts it.
+
+| Paragraph | What the code enforces or tracks |
+|---|---|
+| 68(2) | A different senior officer approves. Holding a whole account needs a fuller reason |
+| 68(3) | Customer notice, then 7 calendar days to explain |
+| 68(4) | Decision within 7 calendar days of the explanation. No police report before the reply period ends |
+| 68(6), 68(8) | Due diligence after the police report. The hold is due for removal on day 31 without a direction |
+| 50(1A) | Shows the 5-year record date. The audit table rejects edits and deletions |
+| PML Rule 8(2) | STR due in 7 working days. Customer reasons that mention an STR are refused |
+
+Bank policy choices, not RBI wording: who counts as senior, the alert tiers and the reason lengths. The reply
+period runs from the customer notice, because 68(3) and 68(4) differ on the start date.
+
+The service has no core banking, NCRP or FIU-IND connection. Staff act in those systems and record the reference.
+The MHA/I4C SOP on returning money to victims (2 January 2026) is not implemented. The nodal officer complaint
+register in 68(9) is not implemented either. Compliance staff must review the workflow before real use.
+
+| Setting | Use |
+|---|---|
+| `BANK_HOLIDAYS` | Comma-separated ISO dates. Sundays and second and fourth Saturdays are already excluded |
+| `AML_CONTACT` | Officer contact shown in customer notices |
+
+## Security
+
+- **Staff login:** every bank endpoint needs a signed-in staff member. Only `/health`, `/auth/login` and the public
+  Safety hub are open, and a new endpoint is closed unless `backend/security.py` lists it. The fingerprint screen
+  is a visual entry step. The server does not check it.
+- **Accounts:** scrypt password hashes and one-time codes from an authenticator app. Create accounts on the server
+  from the project folder:
+
+  ```bash
+  python -m backend.security add "A. Rao" analyst
+  python -m backend.security add "S. Iyer" approver
+  python -m backend.security list
+  python -m backend.security remove "A. Rao"
+  ```
+
+- **Sessions:** end after 15 idle minutes or 8 hours, at sign-out, and when an account is removed. Five failed
+  sign-ins lock that name for that address for 15 minutes.
+- **Access log:** `backend/data/access.db` records sign-ins and each account page a staff member opens. It rejects
+  edits and deletions through SQL, but someone with access to the file can still replace it.
+- **Requests:** only sites in `ALLOWED_ORIGINS` (comma-separated) can call the API from a browser. Errors hide server
+  details, and at most two uploads are analysed at once.
+
+Before real use: serve over HTTPS, encrypt the disk holding `uploads/` and `backend/data/`, copy the access log to a
+separate system, delete old uploads on a schedule and commission an independent security test.
+
 ## Quick start on Windows
 
 Double-click **`start.bat`** in the project folder. It:

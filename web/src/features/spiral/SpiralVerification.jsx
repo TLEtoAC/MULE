@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { staffFetch } from '../auth/session';
 import { Search, ShieldAlert, ShieldCheck, Activity, AlertTriangle, ArrowRight, CornerDownRight } from 'lucide-react';
 
 export default function SpiralVerification() {
@@ -16,7 +17,7 @@ export default function SpiralVerification() {
     setResult(null);
 
     try {
-      const response = await fetch('http://localhost:5001/spiral/verify', {
+      const response = await staffFetch('/spiral/verify', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ accountId: accountId.trim() })

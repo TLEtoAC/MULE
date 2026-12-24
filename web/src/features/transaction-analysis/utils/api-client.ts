@@ -10,7 +10,7 @@ import type {
     PipelineOutputsResponse
 } from '../types';
 
-const API_BASE_URL = 'http://localhost:5001';
+import { staffFetch } from '../../auth/session';
 
 /**
  * Upload CSV file and get pipeline results
@@ -27,7 +27,7 @@ export async function uploadFile(file: File): Promise<PipelineExecuteResponse> {
         formData.append('file', file);
 
         // Call the real backend upload endpoint
-        const response = await fetch(`${API_BASE_URL}/upload`, {
+        const response = await staffFetch(`/upload`, {
             method: 'POST',
             body: formData
         });
@@ -64,7 +64,7 @@ export async function pollStatus(
         let finalStatus: PipelineStatusResponse | null = null;
 
         while (!isComplete) {
-            const response = await fetch(`${API_BASE_URL}/status/${jobId}`);
+            const response = await staffFetch(`/status/${jobId}`);
 
             if (!response.ok) {
                 const errorData = await response.json().catch(() => ({ error: response.statusText }));
@@ -101,7 +101,7 @@ export async function pollStatus(
  */
 export async function fetchOutputs(jobId: string): Promise<PipelineOutputsResponse> {
     try {
-        const response = await fetch(`${API_BASE_URL}/process?jobId=${encodeURIComponent(jobId)}`, {
+        const response = await staffFetch(`/process?jobId=${encodeURIComponent(jobId)}`, {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json'
@@ -133,7 +133,7 @@ export async function fetchOutputs(jobId: string): Promise<PipelineOutputsRespon
  */
 export async function getChainDetails(chainId: number) {
     try {
-        const response = await fetch(`${API_BASE_URL}/chain/${chainId}`);
+        const response = await staffFetch(`/chain/${chainId}`);
 
         if (!response.ok) {
             const errorData = await response.json().catch(() => ({ error: response.statusText }));
@@ -153,7 +153,7 @@ export async function getChainDetails(chainId: number) {
  */
 export async function getAccountDetails(accountId: string) {
     try {
-        const response = await fetch(`${API_BASE_URL}/account/${accountId}`);
+        const response = await staffFetch(`/account/${accountId}`);
 
         if (!response.ok) {
             const errorData = await response.json().catch(() => ({ error: response.statusText }));
@@ -173,7 +173,7 @@ export async function getAccountDetails(accountId: string) {
  */
 export async function getStatistics() {
     try {
-        const response = await fetch(`${API_BASE_URL}/statistics`);
+        const response = await staffFetch(`/statistics`);
 
         if (!response.ok) {
             const errorData = await response.json().catch(() => ({ error: response.statusText }));

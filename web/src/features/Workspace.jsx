@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useState } from 'react';
 import SafetyTeaser from './safety/SafetyTeaser';
+import { staffFetch } from './auth/session';
 
 const number = n => n.toLocaleString(undefined, { maximumFractionDigits: 2 });
 const percent = n => (100 * n).toFixed(2) + '%';
@@ -82,7 +83,7 @@ export default function Workspace({ run, review }) {
   useEffect(() => {
     if (!run) return;
     const controller = new AbortController();
-    fetch('http://localhost:5001/workspace/' + encodeURIComponent(run), { signal: controller.signal })
+    staffFetch('/workspace/' + encodeURIComponent(run), { signal: controller.signal })
       .then(response => {
         if (!response.ok) throw Error('Results unavailable. Upload the statement again.');
         return response.json();

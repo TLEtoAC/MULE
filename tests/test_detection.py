@@ -115,7 +115,7 @@ class PipelineTests(unittest.TestCase):
         from tempfile import TemporaryDirectory
         from unittest.mock import patch
         import pandas as pd
-        from backend import server
+        from backend import security, server
         from run_pipeline_all import run
         events, labels = fixture()
         with TemporaryDirectory() as tmp:
@@ -135,8 +135,11 @@ class PipelineTests(unittest.TestCase):
                          confirmed_mules="results/confirmed_mule_chains")
             cache = {k: pd.read_csv(replay / (v + ".csv"), dtype={"account_id": str})
                      for k, v in files.items()}
-            with patch.object(server, "data_cache", cache):
+            security._save(root, dict(Ana=dict(role="analyst", password="unused", totp=None)))
+            token = security.issue("Ana", dict(password="unused"))
+            with patch.object(server, "data_cache", cache), patch.dict(server.app.config, AML_DATA=root):
                 client = server.app.test_client()
+                client.environ_base["HTTP_AUTHORIZATION"] = f"Bearer {token}"
                 for endpoint in ["/chain/0", "/statistics", "/account/1"]:
                     response = client.get(endpoint)
                     self.assertEqual(response.status_code, 200, response.data)
