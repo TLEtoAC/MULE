@@ -209,6 +209,25 @@ Compliance rules:
 
 Run tests with `python -m unittest discover -s tests -t .`.
 
+## Bank and RBI simulation (`#bank`, `#rbi`)
+
+Four invented banks with about 1,200 customers and live payments. No real data and no staff login. Time moves only
+while the page is running. Fraud happens far more often than in real life so there is something to see.
+
+- **Crime:** 16 mules (new accounts on shared phones, sleepers and ordinary people who lent an account), scams that
+  split money across banks and take it out as cash, cash deposits just under ₹50,000 and circular flows.
+- **Engine** (`simulation/engine.py`): points for account age, shared phone, credits against declared income, sending
+  money straight on, new payees and shared warnings. 60 points opens a case and 35 warns the payer. It never reads the
+  hidden truth, and a test checks this. The points are design choices, not RBI rules.
+- **Bank screen:** a risky payment waits up to 60 simulated minutes for an officer to hold, stop or allow it. With no
+  decision it goes through. A hold covers the amount only, and ends after the customer has been asked to explain.
+- **RBI screen:** bank-by-bank results, money traced after a call to 1930, chains across banks and a comparison of no
+  detection, banks alone and banks sharing. Accounts are shown as codes.
+
+Simplified on purpose: the 7-day reply is instant, one officer decides where RBI/2026-27/311 asks for higher-level
+approval, real instant payments rarely wait an hour, and RBI does not watch individual payments. The rules and the
+criminals were written together, so its accuracy says nothing about a real bank.
+
 ## AML desk (bank staff, `#aml`)
 
 - **Alerts** (`detection/aml.py`) combine the model, mule types, layering chains, circular flows and links to

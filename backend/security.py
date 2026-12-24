@@ -32,7 +32,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 auth = Blueprint("auth", __name__, url_prefix="/auth")
 ROLES = ("analyst", "approver")
 OPEN = ("/health", "/auth/login")
-OPEN_PREFIXES = ("/public/",)
+OPEN_PREFIXES = ("/public/", "/sim/")  # /sim/ holds invented data only
 QUIET = ("/status/", "/sar/status/")  # polled every second, so left out of the access log
 IDLE, LIFETIME = 15 * 60, 8 * 3600
 MAX_FAILURES, LOCK_SECONDS = 5, 15 * 60

@@ -61,16 +61,16 @@ export default function SystemOverview({ ready }) {
                 >
                     <CoreCard
                         title="Central Intelligence Core"
-                        subtitle="The RBI brain overseeing all banks"
+                        subtitle="One view of all your alerts"
                         image="/assets/cia.png"
-                        page="overview"
+                        page="rbi"
                         delay={0.2}
                     />
                     <CoreCard
                         title="Bank Intelligence Layer"
                         subtitle="Advanced analytics for all connected banks"
                         image="/assets/bank.png"
-                        page="aml"
+                        page="bank"
                         delay={0.4}
                     />
                     <CoreCard

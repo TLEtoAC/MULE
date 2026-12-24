@@ -16,6 +16,8 @@ import ErrorBoundary from './features/transaction-analysis/components/ErrorBound
 const TransactionAnalysis = React.lazy(() => import('./features/transaction-analysis/components/TransactionAnalysis'));
 const SARInvestigation = React.lazy(() => import('./features/sar/SARInvestigation'));
 const AmlDesk = React.lazy(() => import('./features/aml/AmlDesk'));
+const Bank = React.lazy(() => import('./features/simulation/Bank'));
+const Rbi = React.lazy(() => import('./features/simulation/Rbi'));
 const SafetyHub = React.lazy(() => import('./features/safety/SafetyHub'));
 
 
@@ -77,6 +79,8 @@ function App() {
               <ErrorBoundary key={currentPage}>
                 {currentPage === 'home'
                   ? <><Hero /><SystemOverview ready={!!run} /></>
+                  : currentPage === 'bank' ? <Bank />
+                  : currentPage === 'rbi' ? <Rbi />
                   : currentPage.startsWith('safety')
                   ? <SafetyHub tab={currentPage.split('/')[1]} />
                   : <StaffLogin>{currentPage === 'aml'

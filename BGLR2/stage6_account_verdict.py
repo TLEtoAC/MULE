@@ -6,7 +6,7 @@ Maps BGLR chain-level labels back to individual account-level verdicts and
 computes the final TP/FP/FN/TN/F2 metrics for the full pipeline:
 
     Stage 1  (Markov)          →  account-level baseline
-    Stage 2  (Spiral/BFS)      →  chain-level candidate pool
+    Stage 2  (BFS)             →  chain-level candidate pool
     Stage 3  (BGLR)            →  confirmed mule chains
     Stage 3+ (Account verdict) →  final account-level decision
 

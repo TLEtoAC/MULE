@@ -4,7 +4,7 @@
 
 The output is a ranked list of accounts for human review. A flagged account, a payment path and a draft Suspicious Activity Report (SAR) are three different kinds of evidence. Only the account classifier makes a detection decision.
 
-This document follows [the active runner](run_pipeline_all.py). The [historical methodology](https://github.com/TLEtoAC/MULE/blob/c012aca/MULES_methodology.md) describes earlier experiments including Spiral network scoring and cluster-based verdicts.
+This document follows [the active runner](run_pipeline_all.py). The [historical methodology](https://github.com/TLEtoAC/MULE/blob/c012aca/MULES_methodology.md) describes earlier experiments including cluster-based verdicts.
 
 ## 1. From statements to account decisions
 
