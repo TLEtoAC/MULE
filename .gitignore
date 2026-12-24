@@ -159,3 +159,6 @@ SAR/confirmed_mule_chains.csv
 /site
 **/tempCodeRunnerFile.py
 *.joblib
+
+# Consumer safety data (reports, hash key)
+backend/data/

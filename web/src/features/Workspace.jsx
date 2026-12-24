@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 
 const number = n => n.toLocaleString(undefined, { maximumFractionDigits: 2 });
 const percent = n => (100 * n).toFixed(2) + '%';
@@ -11,9 +11,13 @@ function Queue({ accounts, run }) {
   const [query, search] = useState('');
   const [filter, select] = useState('Flagged');
   const [limit, show] = useState(50);
+  const [type, pick] = useState('All types');
+  const [open, expand] = useState(null);
+  const types = ['All types', ...new Set(accounts.map(a => a.mule_type))];
   const status = a => states[a.account_id] || 'New';
   const rows = accounts.filter(a => a.account_id.toLowerCase().includes(query.trim().toLowerCase())
-    && (filter === 'All' || (filter === 'Flagged' ? a.bglr_pred : status(a) === filter)));
+    && (filter === 'All' || (filter === 'Flagged' ? a.bglr_pred : status(a) === filter))
+    && (type === 'All types' || a.mule_type === type));
   function update(id, value) {
     const next = { ...states, [id]: value };
     sessionStorage.setItem(key, JSON.stringify(next));
@@ -26,25 +30,48 @@ function Queue({ accounts, run }) {
       <select className="bg-black p-2" aria-label="Review filter" value={filter} onChange={e => select(e.target.value)}>
         {['Flagged', 'All', 'New', 'Investigating', 'Reviewed'].map(v => <option key={v}>{v}</option>)}
       </select>
+      <select className="bg-black p-2" aria-label="Mule type filter" value={type} onChange={e => pick(e.target.value)}>
+        {types.map(v => <option key={v}>{v}</option>)}
+      </select>
       <span className="text-gray-400">{rows.length} accounts · Review status stays in this tab</span>
     </div>
     <div className="overflow-x-auto">
       <table className="text-left w-full text-sm whitespace-nowrap">
-        <thead className="text-gray-400"><tr>{['Account', 'Risk score', 'Entries', 'Partners', 'Inflow', 'Outflow', 'Review status', 'Report'].map(h =>
+        <thead className="text-gray-400"><tr>{['Account', 'Risk score', 'Mule type', 'Entries', 'Partners', 'Inflow', 'Outflow', 'Review status', 'Report'].map(h =>
           <th className="py-3 pr-5" key={h}>{h}</th>)}</tr></thead>
-        <tbody>{rows.slice(0, limit).map(a => <tr key={a.account_id} className="border-t border-white/10">
+        <tbody>{rows.slice(0, limit).map(a => <Fragment key={a.account_id}><tr className="border-t border-white/10">
           <td className="py-4 pr-5 font-mono">{a.account_id}</td>
           <td className={a.bglr_pred ? 'text-amber-300 pr-5' : 'pr-5'}>{percent(a.risk_score)} {a.bglr_pred && '· Flag'}</td>
+          <td className="pr-5">{a.evidence.length ? <button className="text-left underline decoration-dotted"
+            aria-expanded={open === a.account_id} onClick={() => expand(open === a.account_id ? null : a.account_id)}>
+            {a.mule_type}{a.typologies.length > 1 && ` +${a.typologies.length - 1}`}</button> : <span className="text-gray-500">{a.mule_type}</span>}</td>
           {[a.entries, a.partners, a.inflow, a.outflow].map((v,i) => <td key={i} className="pr-5">{number(v)}</td>)}
           <td><select aria-label={'Status for ' + a.account_id} className="bg-black p-2" value={status(a)} onChange={e => update(a.account_id, e.target.value)}>
             <option>New</option><option>Investigating</option><option>Reviewed</option>
           </select></td>
           <td>{a.in_bfs_chain ? <a className="text-[#6FFAFF]" href="#sar" onClick={() => sessionStorage.setItem('subject', a.account_id)}>Draft SAR →</a> : 'No path'}</td>
-        </tr>)}</tbody>
+        </tr>
+        {open === a.account_id && <tr><td colSpan="9" className="pb-4 whitespace-normal">
+          <ul className="list-disc ml-5 text-gray-300">{a.evidence.map(e => <li key={e}>{e}</li>)}</ul>
+          <p className="text-xs text-gray-500 mt-1">Patterns are leads for review, not proof of wrongdoing.</p>
+        </td></tr>}</Fragment>)}</tbody>
       </table>
     </div>
     {!rows.length && <p className="py-6">No accounts match this filter.</p>}
     {rows.length > limit && <button className="mt-4 text-[#6FFAFF]" onClick={() => show(limit + 50)}>Show 50 more</button>}
+  </section>;
+}
+
+function MuleTypes({ accounts, typologies }) {
+  const counts = Object.entries(typologies || {}).map(([key, t]) =>
+    [t, accounts.filter(a => a.typologies.includes(key)).length]).filter(([, n]) => n);
+  return <section className={panel}>
+    <h2 className="text-lg">Mule types found</h2>
+    <p className="mt-1 text-sm text-gray-400">Named laundering patterns from the statements. An account can match several.</p>
+    {counts.length ? <div className="grid sm:grid-cols-2 gap-4 mt-4">{counts.map(([t, n]) => <div key={t.label}>
+      <p><b className="text-[#6FFAFF]">{number(n)}</b> {t.label}</p>
+      <p className="text-sm text-gray-400">{t.description}</p></div>)}</div>
+      : <p className="mt-3">No typology rules matched this upload.</p>}
   </section>;
 }
 
@@ -86,6 +113,7 @@ export default function Workspace({ run, review }) {
               <span>{metrics.fp} false alarms</span><span>{metrics.fn} missed</span>
             </div></> : <p>Frozen model scoring. No held-out evaluation for this upload.</p>}
         </section>
+        <MuleTypes accounts={data.accounts} typologies={data.typologies} />
         <p>Flags are leads for human review. The network shows selected example paths.</p>
         <a href="#review" className={action}>Open queue →</a>
         <a href="#network" className="ml-5 text-[#6FFAFF]">Trace payments →</a>

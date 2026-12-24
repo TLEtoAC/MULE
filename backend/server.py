@@ -29,6 +29,9 @@ app = Flask(__name__)
 app.config['MAX_CONTENT_LENGTH'] = 50 * 1024 * 1024
 CORS(app)
 
+from backend.consumer import public
+app.register_blueprint(public)
+
 # File paths - relative to project root
 MARKOV_FILE = os.path.join(BASE_DIR, "markov_steady_states.csv")
 BFS_PATHS_FILE = os.path.join(BASE_DIR, "bfs_transaction_paths.csv")
@@ -283,6 +286,7 @@ def workspace(job_id):
         return jsonify(error="Upload unavailable. Please upload again."), 404
     from detection.evaluation import transactions
     from detection.temporal import transfers
+    from detection.typologies import NONE, classify, labels
 
     filename = jobs[job_id]["filename"]
     events, _ = transactions(directory / "input" / filename)
@@ -294,11 +298,16 @@ def workspace(job_id):
         outgoing=events.amount.where(events.direction == "out", 0)
     ).groupby("account_id").agg(inflow=("incoming", "sum"), outflow=("outgoing", "sum"),
                                 partners=("counterparty", "nunique"), entries=("amount", "size"))
-    accounts = verdict.join(summary, on="account_id").sort_values("review_rank")
+    accounts = (verdict.join(summary, on="account_id").join(classify(events), on="account_id")
+                .sort_values("review_rank"))
+    accounts["mule_type"] = accounts.mule_type.fillna(NONE)
+    for column in ("typologies", "evidence"):
+        accounts[column] = accounts[column].apply(lambda v: v if isinstance(v, list) else [])
     payments = transfers(events)
     return jsonify(filename=filename, start=str(events.timestamp.min()), end=str(events.timestamp.max()),
                    payments=len(payments), volume=sum(t.amount for t in payments),
-                   accounts=json.loads(accounts.to_json(orient="records")), report=report)
+                   accounts=json.loads(accounts.to_json(orient="records")), report=report,
+                   typologies=labels())
 
 
 @app.route('/process', methods=['POST'])
@@ -850,4 +859,6 @@ if __name__ == '__main__':
     print("  GET  /statistics      - Get pipeline statistics")
     print()
     
-    app.run(host='0.0.0.0', port=5001, debug=True)
+    # The debugger can run code, so it is opt-in and local only.
+    debug = os.getenv("FLASK_DEBUG") == "1"
+    app.run(host='127.0.0.1' if debug else os.getenv("HOST", "127.0.0.1"), port=5001, debug=debug)

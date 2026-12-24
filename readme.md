@@ -180,3 +180,31 @@ Copy the example and fill in your key:
 cp -n SAR/.exampleenv SAR/.env
 # then edit SAR/.env
 ```
+
+## Mule types and the Safety hub
+
+### Mule types (analysts)
+`detection/typologies.py` tags each account with named laundering patterns and the evidence behind
+them: pass-through, collector, distributor, structuring (amounts just under ₹50,000 / ₹2 lakh /
+₹10 lakh), round-tripping, sleeper (dormant then busy), new-account velocity (needs opening dates)
+and round amounts. The review queue shows each account's mule type, a filter and the evidence; the
+overview counts each type. Patterns are leads for human review, not findings.
+
+### Safety hub (everyday users, `#safety`)
+Check before you pay (report lookup, payee name match, "PIN never receives money" warning and a
+cooling-off pause), message and link checker, scam reporting with an evidence pack, "Is my account
+safe?" statement check with spending and subscription summary, daily quiz, recovery tracker and
+emergency guides (digital arrest, lost phone, frozen account, mule recruitment).
+
+Endpoints live under `/public/*` in `backend/consumer.py`, stored in SQLite at `backend/data/`
+(set `CONSUMER_HASH_KEY` in production).
+
+Compliance rules:
+- **DPDP Act 2023:** consent before storing, identifiers kept only as keyed hashes, contact details
+  removed from free text, erase with a delete code, automatic deletion after 1 year. Checked
+  messages and statements are never stored.
+- **PMLA no tipping-off:** public lookups never show bank model flags, review status or STR status.
+- **Fairness:** results report how often something was reported, never call anyone a criminal,
+  and owners can dispute.
+
+Run tests with `python -m unittest discover -s tests -t .`.

@@ -12,6 +12,7 @@ import ErrorBoundary from './features/transaction-analysis/components/ErrorBound
 
 const TransactionAnalysis = React.lazy(() => import('./features/transaction-analysis/components/TransactionAnalysis'));
 const SARInvestigation = React.lazy(() => import('./features/sar/SARInvestigation'));
+const SafetyHub = React.lazy(() => import('./features/safety/SafetyHub'));
 
 
 function App() {
@@ -62,11 +63,13 @@ function App() {
           {/* Vignette */}
           <div className="fixed inset-0 pointer-events-none z-[9998] bg-[radial-gradient(circle_at_center,transparent_0%,rgba(0,0,0,0.4)_100%)]"></div>
 
-          <Navbar page={currentPage} ready={!!run} />
+          <Navbar page={currentPage.split('/')[0]} ready={!!run} />
           <main>
             <Suspense fallback={<div className="pt-32 text-center">Loading workspace…</div>}>
               <ErrorBoundary key={currentPage}>
-                {currentPage === 'analysis' || (run && currentPage === 'network')
+                {currentPage.startsWith('safety')
+                  ? <SafetyHub tab={currentPage.split('/')[1]} />
+                  : currentPage === 'analysis' || (run && currentPage === 'network')
                   ? <TransactionAnalysis existing={currentPage === 'network' ? run : null} onReady={openRun} />
                   : run && currentPage === 'sar'
                     ? <SARInvestigation />
