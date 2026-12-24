@@ -38,7 +38,9 @@ CORS(app, origins=origins(), allow_headers=["Authorization", "Content-Type"])
 protect(app)
 
 from backend.consumer import public
+from backend.scam_guard import guard
 app.register_blueprint(public)
+app.register_blueprint(guard)
 from backend.aml import aml
 app.register_blueprint(aml)
 from backend.simulation import sim

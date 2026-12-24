@@ -253,37 +253,63 @@ def check_payee():
 
 RULES = [
     ("otp", "Asks for an OTP, PIN, CVV or password", True,
-     r"(share|send|tell|forward|give).{0,25}\b(otp|pin|cvv|password)\b|\botp\b.{0,25}(share|send|tell)"),
-    ("remote_app", "Asks you to install an app or share your screen", True,
-     r"anydesk|teamviewer|quick ?support|rustdesk|screen ?shar|\.apk\b|install.{0,20}\bapp\b"),
+     r"\b(share|send|tell|forward|give)\b.{0,25}\b(otp|pin|cvv|password)\b|\botp\b.{0,25}\b(share|send|tell)\b"
+     r"|\b(otp|pin|cvv)\b.{0,20}(batao|bata do|bataiye|bhejo|bhej do|bhejiye|de do)|(ओटीपी|पिन).{0,20}(बताओ|बताएं|बताइए|भेजो|भेजें)"),
+    ("remote_app", "Asks you to share your screen or install an unsafe app file", True,
+     r"anydesk|teamviewer|quick ?support|rustdesk|screen ?shar|\.apk\b"),
+    ("call_forward", "Gives you a code to dial that can send your calls and OTPs to them", True,
+     r"\*\s?(21|61|62|67|401)\s?\*"),
+    ("safe_account", "Asks you to move money to a \"safe\" or \"verification\" account", True,
+     r"\b(transfer|move|send|deposit)\b.{0,60}\b(safe|secure|secret|verification|rbi|government|govt) (custody )?account"),
+    ("fee_to_withdraw", "Asks for a tax or fee before you can take out your own money", True,
+     r"\b(pay|deposit)\b.{0,40}\b(tax|fee|charges?|deposit)\b.{0,40}\b(withdraw\w*|release|unlock|unfreeze)"
+     r"|withdraw\w*.{0,60}\b(pay|deposit)\b.{0,25}\b(tax|fee|charges?|deposit)\b"),
+    ("blackmail", "Threatens to share private photos or videos unless you pay", True,
+     r"\b(leak|viral|upload|send)\b.{0,60}\b(video|photos?|pics?|recording)\b.{0,100}\b(pay|money|paise|rs)\b"
+     r"|\b(video|photos?|pics?|recording)\b.{0,60}\b(leak|viral|upload)\b.{0,100}\b(pay|money|paise|rs)\b"),
     ("digital_arrest", "Threatens arrest or a police, CBI, ED or customs case", True,
      r"digital arrest|\bcbi\b|narcotics|\bncb\b|enforcement directorate|money laundering case|arrest warrant"
-     r"|parcel.{0,40}(drugs|illegal|seized)|video call.{0,30}(police|officer|investigation)"),
+     r"|giraftar|गिरफ्तार|parcel.{0,40}(drugs|illegal|seized)|video call.{0,30}(police|officer|investigation)"),
     ("collect", "Says you must scan or enter your PIN to receive money", True,
-     r"(scan|enter (your )?(upi )?pin|approve).{0,40}(receive|get|refund|credit|cashback)"
-     r"|to (receive|get).{0,30}(pin|scan|approve)"),
+     r"\b(scan|enter (your )?(upi )?pin|approve)\b.{0,40}\b(receive|get|refund|credit|cashback)\b"
+     r"|\bto (receive|get)\b.{0,30}\b(pin|scan|approve)\b"),
     ("mule_recruitment", "Offers money for using your bank account", True,
-     r"(rent|lend|sell|give).{0,25}(your )?(bank |savings |current )?account|use your (bank )?account"
-     r"|commission.{0,40}(account|transfer|receive)|receive (money|payments) (and|then) (send|transfer)"),
+     r"\b(rent|lend|sell)\b.{0,25}\baccount\b|\bgive (me |us )?your (bank |savings |current )?account (on rent|to use|for use)"
+     r"|\buse your (bank )?account\b|\bcommission\b.{0,40}\b(account|transfer|receiv\w*)\b"
+     r"|\breceive (the )?(money|payments?|funds)\b.{0,40}\b(send|transfer|forward)\b"
+     r"|\b(account|atm|sim) kit\b|\b(account|khata)\b.{0,20}\b(kiraye|rent)\b|\bkiraye\b.{0,20}\b(account|khata)\b"
+     r"|\b(corporate|current|savings|bank) accounts?\b.{0,40}\b(gaming|betting|usdt|commission|settlement)\b"),
     ("kyc", "Says your KYC, account, card or SIM will be blocked", False,
      r"\bkyc\b.{0,40}(update|expir|pending|suspend|block)|(update|complete).{0,20}\bkyc\b"
-     r"|(account|card|sim|pan).{0,30}(block|suspend|deactivat|freez)"),
+     r"|\b(account|card|sim|pan)\b.{0,30}(block|suspend|deactivat|freez)|\b(khata|account)\b.{0,30}\bband\b"
+     r"|(खाता|अकाउंट|सिम).{0,30}(बंद|ब्लॉक)"),
+    ("mistaken_credit", "Says money was sent to you by mistake and asks for it back", False,
+     r"(by mistake|wrongly|accidentally).{0,60}(sent|transfer|credit|return|refund|send)"
+     r"|(sent|transferred|credited).{0,60}(by mistake|wrongly|accidentally)|galti se.{0,40}(bhej|transfer|paise|paisa)"
+     r"|गलती से.{0,40}(भेज|ट्रांसफर|पैसे)"),
+    ("new_number", "Claims to be someone you know on a new number", False,
+     r"\b(my|this is my) (new|temporary|other) (number|phone)\b|\b(lost|broke|dropped) my phone\b|naya number"),
+    ("payment_details", "Asks you to re-enter payment details", False,
+     r"payment (has )?(failed|declined).{0,60}\b(update|confirm|verify)\b|\b(update|confirm|verify) your (payment|card|billing|bank) (details|info)"),
+    ("app_install", "Asks you to install an app", False, r"\b(install|download)\b.{0,20}\bapp\b"),
     ("job", "Fake job or task offer", False,
      r"part[- ]?time|work from home|daily (income|earning|salary)|earn ₹?\s?\d|(like|subscribe).{0,20}(video|youtube)"
-     r"|task.{0,25}(earn|commission|reward)|rate (hotels|products|movies)|telegram.{0,25}(task|job)"),
+     r"|ghar baithe.{0,30}(kama|paise)|घर बैठे.{0,30}(कमा|पैसे)|task.{0,25}(earn|commission|reward)|rate (hotels|products|movies)|telegram.{0,25}(task|job)"),
     ("prize", "Lottery, prize or cashback offer", False,
-     r"lottery|you (have )?won|winner|lucky draw|cashback.{0,25}(claim|receive)|\bkbc\b|claim (your )?(prize|reward)"),
+     r"lottery|you (have )?won|winner|lucky draw|cashback.{0,25}(claim|receive)|\bkbc\b|claim (your )?(prize|reward)|reward points.{0,30}expir"
+     r"|lottery lagi|inaam|लॉटरी|इनाम"),
     ("investment", "Promises guaranteed or very high returns", False,
      r"guaranteed (return|profit)|double (your )?money|\d+\s?% (daily|weekly|monthly)|stock tips|ipo allot"
      r"|crypto.{0,25}(profit|return)|trading group|vip group"),
     ("bill", "Threatens to cut your electricity or another service", False,
      r"(electricity|power|connection).{0,40}(disconnect|cut|tonight)|bill.{0,30}(not )?(paid|update).{0,30}(disconnect|cut)"),
     ("courier", "Courier or delivery problem that needs a fee", False,
-     r"(courier|parcel|package|delivery|shipment).{0,40}(fail|held|pending|address|fee|charge|customs)"),
+     r"(courier|parcel|package|delivery|shipment).{0,40}(fail|held|pending|address|fee|charge|customs)"
+     r"|\bcustoms\b.{0,60}\b(pay|fee|clearance|charges?)\b"),
     ("loan", "Loan offer that needs a fee first", False,
      r"instant loan|pre-?approved loan|loan.{0,30}(processing fee|approved.{0,20}fee)|no cibil"),
     ("urgency", "Pushes you to act immediately", False,
-     r"urgent|immediately|within \d+ (hours?|minutes?|mins?)|today only|last (chance|warning)|act now"),
+     r"urgent|immediately|\bturant\b|\bjaldi\b|तुरंत|within \d+ (hours?|minutes?|mins?)|today only|last (chance|warning)|act now"),
 ]
 BRANDS = ("sbi", "hdfc", "icici", "axis", "kotak", "pnb", "canara", "paytm", "phonepe", "gpay", "googlepay",
           "bhim", "npci", "rbi", "incometax", "uidai", "aadhaar", "epfo", "indiapost", "kyc", "irctc")
@@ -347,6 +373,18 @@ def check_link(url):
                 reasons=reasons)
 
 
+# Genuine alerts say "do not share your OTP". Drop those sentences so the warning itself is not read as a request.
+# "Except our officer" is a trick, so those sentences stay.
+SAFETY_LINE = re.compile(
+    r"(?:\b(?:do not|don['’]?t|never|not to)\b(?:(?!\b(?:and|but|then)\b)[^.!?\n]){0,20}\b(?:share|disclose|tell|reveal|give|send|ask|enter)\b"
+    r"|\b(?:kisi ko|kisi ke)\b[^.!?\n]*\b(?:na|mat|nahi)\b|किसी (?:को|के)[^।.!?\n]*(?:न|मत|नहीं)\s)"
+    r"(?:(?!\b(?:and|but|then|aur|lekin)\b)[^।.!?\n])*", re.I)
+
+
+def _requests(text):
+    return SAFETY_LINE.sub(lambda m: m[0] if re.search(r"\b(except|only|other than|sirf)\b", m[0], re.I) else " ", text)
+
+
 ADVICE = {
     "likely_scam": ["Do not reply, click links, pay or share any code.",
                     "Report the number or message on Chakshu (Sanchar Saathi).",
@@ -359,13 +397,8 @@ ADVICE = {
 }
 
 
-@public.post("/check-message")
-@limited(60, 60)
-def check_message():
-    text = str(_body().get("text") or "")[:5000]
-    if not text.strip():
-        return jsonify(error="Paste the message you received."), 400
-    lower = text.lower()
+def scan_message(text):
+    lower = _requests(text.lower())
     signs = [dict(id=key, label=label, strong=strong) for key, label, strong, pattern in RULES
              if re.search(pattern, lower)]
     links = [check_link(u) for u in dict.fromkeys(re.findall(LINK, text, re.I))][:5]
@@ -373,9 +406,18 @@ def check_message():
     score = len([s for s in signs if s["id"] != "urgency"]) + any(l["level"] == "suspicious" for l in links)
     urgent = any(s["id"] == "urgency" for s in signs)
     verdict = ("likely_scam" if strong or score >= 2 or (score and urgent)
-               else "suspicious" if score or urgent or links and links[0]["level"] == "low" else "no_known_signs")
-    return jsonify(verdict=verdict, signs=signs, links=links, advice=ADVICE[verdict], help=HELP,
-                   notice="Automatic checks catch common scams but can miss new ones. Nothing you paste is stored.")
+               else "suspicious" if score or urgent or any(l["level"] == "low" for l in links) else "no_known_signs")
+    return dict(verdict=verdict, signs=signs, links=links, advice=ADVICE[verdict], help=HELP,
+                notice="Automatic checks catch common scams but can miss new ones. Nothing you paste is stored.")
+
+
+@public.post("/check-message")
+@limited(60, 60)
+def check_message():
+    text = str(_body().get("text") or "")[:5000]
+    if not text.strip():
+        return jsonify(error="Paste the message you received."), 400
+    return jsonify(scan_message(text))
 
 
 @public.post("/check-link")
@@ -496,7 +538,6 @@ def _recurring(out):
 @public.post("/statement-check")
 @limited(10, 3600)
 def statement_check():
-    from detection.typologies import TYPES, account_typologies
     file = request.files.get("file")
     if not file or not file.filename.lower().endswith(".csv"):
         return jsonify(error="Upload your statement as a CSV file."), 400
@@ -504,6 +545,11 @@ def statement_check():
         events = _statement(file)
     except (ValueError, pd.errors.ParserError, UnicodeDecodeError) as error:
         return jsonify(error=str(error) if isinstance(error, ValueError) else "We could not read this CSV file."), 400
+    return jsonify(review_statement(events))
+
+
+def review_statement(events):
+    from detection.typologies import TYPES, account_typologies
     inc, out = events[events.direction == "in"], events[events.direction == "out"]
     month = events.timestamp.dt.to_period("M").astype(str)
     monthly = (events.assign(month=month, inflow=events.amount.where(events.direction == "in", 0),
@@ -512,7 +558,7 @@ def statement_check():
     top = out.groupby("counterparty").amount.agg(["sum", "size"]).sort_values("sum", ascending=False).head(5)
     found = account_typologies(events)
     one_time = int((inc.counterparty.value_counts() == 1).sum())
-    return jsonify(
+    return dict(
         period=dict(start=str(events.timestamp.min().date()), end=str(events.timestamp.max().date())),
         totals=dict(inflow=round(float(inc.amount.sum()), 2), outflow=round(float(out.amount.sum()), 2),
                     entries=len(events)),

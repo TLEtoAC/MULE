@@ -1,6 +1,8 @@
 import { motion } from 'framer-motion';
 import { ArrowLeft, ArrowRight, Phone, ShieldCheck } from 'lucide-react';
 import TiltCard from '../../components/ui/TiltCard';
+import ScamCheck from './ScamCheck';
+import DemoCases from './DemoCases';
 import PayCheck from './PayCheck';
 import MessageCheck from './MessageCheck';
 import ReportScam from './ReportScam';
@@ -14,7 +16,7 @@ const MotionHeader = motion.header;
 const MotionA = motion.a;
 const MotionSection = motion.section;
 
-const PAGES = { pay: PayCheck, message: MessageCheck, report: ReportScam, account: StatementCheck,
+const PAGES = { check: ScamCheck, cases: DemoCases, pay: PayCheck, message: MessageCheck, report: ReportScam, account: StatementCheck,
   quiz: Quiz, recovery: Recovery, help: Guides, privacy: Privacy };
 
 const Emergency = () => <a href="tel:1930"
@@ -37,8 +39,18 @@ function Landing() {
       </p>
     </MotionHeader>
     <Emergency />
+    <div className="grid md:grid-cols-2 gap-5">
+      {TOOLS.slice(0, 2).map(tool => <a key={tool.id} href={'#safety/' + tool.id}
+        className="group flex items-start gap-5 rounded-2xl border border-[#6FFAFF]/40 bg-[#6FFAFF]/10 p-6 hover:border-[#6FFAFF] transition-colors">
+        <tool.icon size={36} className="shrink-0 text-[#6FFAFF]" aria-hidden />
+        <span><h2 className="font-[Rajdhani] text-2xl font-bold uppercase tracking-wide">{tool.title}</h2>
+          <span className="mt-1 block text-gray-300">{tool.blurb}</span>
+          <span className="mt-3 inline-flex items-center gap-2 text-sm text-[#6FFAFF] font-[Rajdhani] font-semibold uppercase tracking-widest">
+            Start <ArrowRight size={16} className="group-hover:translate-x-1 transition-transform" aria-hidden /></span></span>
+      </a>)}
+    </div>
     <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5" style={{ perspective: 1200 }}>
-      {TOOLS.map((tool, i) => <MotionA key={tool.id} href={'#safety/' + tool.id}
+      {TOOLS.slice(2).map((tool, i) => <MotionA key={tool.id} href={'#safety/' + tool.id}
         initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.05 * i }} className="block">
         <TiltCard className="group relative h-full glass rounded-2xl border-[#6FFAFF]/15 p-6 hover:border-[#6FFAFF]/50 transition-colors">
           <span className="grid place-items-center h-12 w-12 rounded-xl bg-[#6FFAFF]/10 text-[#6FFAFF]

@@ -196,6 +196,13 @@ cooling-off pause), message and link checker, scam reporting with an evidence pa
 safe?" statement check with spending and subscription summary, daily quiz, recovery tracker and
 emergency guides (digital arrest, lost phone, frozen account, mule recruitment).
 
+`backend/scam_guard.py` adds two starting points:
+- **Am I being scammed?** joins the user's situation, the message, link and payee checks into one answer
+  (stop, verify, or no signs found) with steps for people who have already paid, shared a code or received
+  unknown money. It never says "safe".
+- **Real-life scam cases** are nine invented stories that run through the same live checks, including one
+  genuine bank message that must raise no alarm. `tests/test_scam_guard.py` checks every case.
+
 Endpoints live under `/public/*` in `backend/consumer.py`, stored in SQLite at `backend/data/`
 (set `CONSUMER_HASH_KEY` in production).
 

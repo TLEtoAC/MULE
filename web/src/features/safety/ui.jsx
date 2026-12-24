@@ -19,7 +19,7 @@ const tones = {
   bad: ['border-red-400/50 bg-red-500/[.09]', 'text-red-300', OctagonAlert],
 };
 const levels = { no_reports: 'good', no_known_signs: 'good', low: 'mild', reported: 'mild',
-  suspicious: 'warn', caution: 'bad', likely_scam: 'bad' };
+  suspicious: 'warn', caution: 'bad', likely_scam: 'bad', stop: 'bad', verify: 'warn', no_signs: 'good' };
 
 export const Verdict = ({ level, title, children }) => {
   const [box, text, Icon] = tones[levels[level]] || tones.mild;

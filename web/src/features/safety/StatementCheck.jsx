@@ -1,8 +1,11 @@
 import { useState } from 'react';
-import { ErrorText, Help, Verdict, button, panel } from './ui';
-import { API, rupees } from './api';
+import { ErrorText, Help, Verdict, button, ghost, panel } from './ui';
+import { API, call, rupees } from './api';
+
+const EXAMPLES = [['forward-money-job', 'A misused account'], ['genuine-bank-sms', 'A normal account']];
 
 export default function StatementCheck() {
+  const [example, setExample] = useState('');
   const [file, setFile] = useState(null);
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
@@ -10,7 +13,7 @@ export default function StatementCheck() {
 
   async function check(e) {
     e.preventDefault();
-    setBusy(true); setError(''); setResult(null);
+    setBusy(true); setError(''); setResult(null); setExample('');
     const body = new FormData();
     body.append('file', file);
     try {
@@ -21,7 +24,12 @@ export default function StatementCheck() {
     } catch (err) { setError(err.message || 'Could not check this file.'); }
     setBusy(false);
   }
-  const peak = result ? Math.max(1, ...result.monthly.flatMap(m => [m.inflow, m.outflow])) : 1;
+  async function show(id, label) {
+    setBusy(true); setError(''); setResult(null);
+    try { setResult((await call('/demo-cases/' + id)).statement); setExample(label); }
+    catch (err) { setError(err.message); }
+    setBusy(false);
+  }
 
   return <div className="space-y-6">
     <form onSubmit={check} className={panel + ' space-y-4'}>
@@ -29,9 +37,19 @@ export default function StatementCheck() {
         description columns. We check it in memory and do not save it.</p>
       <input type="file" accept=".csv" onChange={e => setFile(e.target.files[0])} required aria-label="Statement CSV" />
       <div><button className={button} disabled={!file || busy}>{busy ? 'Checking…' : 'Check my account'}</button></div>
+      <div className="flex flex-wrap items-center gap-3 border-t border-white/10 pt-4 text-sm text-gray-400">No file ready? See an example:
+        {EXAMPLES.map(([id, label]) => <button key={id} type="button" className={ghost} disabled={busy} onClick={() => show(id, label)}>{label}</button>)}
+      </div>
     </form>
     <ErrorText message={error} />
-    {result && <>
+    {result && example && <p className="text-sm text-amber-300">Example with invented transactions: {example.toLowerCase()}</p>}
+    {result && <StatementResult result={result} />}
+  </div>;
+}
+
+export function StatementResult({ result }) {
+  const peak = Math.max(1, ...result.monthly.flatMap(m => [m.inflow, m.outflow]));
+  return <div className="space-y-6">
       {result.warnings.length ? <Verdict level="caution" title="Your account shows signs of misuse">
         {result.warnings.map(w => <p key={w.pattern}><b>{w.pattern}.</b> {w.message}
           <span className="block text-sm text-gray-400">{w.evidence}</span></p>)}
@@ -75,6 +93,5 @@ export default function StatementCheck() {
       </div>
       <p className="text-sm text-gray-400">{result.notice}</p>
       <Help help={result.help} />
-    </>}
   </div>;
 }

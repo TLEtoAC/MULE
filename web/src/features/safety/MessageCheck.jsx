@@ -2,6 +2,12 @@ import { useState } from 'react';
 import { ErrorText, Help, Verdict, button, input, panel } from './ui';
 import { call } from './api';
 
+const EXAMPLES = {
+  message: [['Scam SMS', 'Your KYC expires today. Update immediately or your account will be blocked: http://sbi-kyc-update.xyz/kyc.apk'],
+    ['Hinglish scam', 'Galti se 5000 aapko bhej diya, please jaldi wapas bhejo'],
+    ['Genuine OTP', '482913 is the OTP for your payment of Rs 1,499. Do not share your OTP with anyone.']],
+  link: [['Fake bank site', 'http://sbi-kyc-update.xyz'], ['Official site', 'https://onlinesbi.sbi']],
+};
 const titles = { likely_scam: 'Likely a scam', suspicious: 'Looks suspicious', no_known_signs: 'No common scam signs found',
   low: 'Mostly fine, small concerns', unknown: 'Could not check this link' };
 
@@ -26,7 +32,7 @@ export default function MessageCheck() {
   return <div className="space-y-6">
     <div className="flex gap-3">
       {[['message', 'SMS, WhatsApp or email'], ['link', 'Website link']].map(([id, label]) =>
-        <button key={id} onClick={() => { setMode(id); setResult(null); }}
+        <button key={id} onClick={() => { setMode(id); setText(''); setResult(null); }}
           className={'px-4 py-2 rounded-full ' + (mode === id ? 'bg-[#6FFAFF] text-black' : 'border border-white/20')}>{label}</button>)}
     </div>
     <form onSubmit={check} className={panel + ' space-y-4'}>
@@ -34,7 +40,10 @@ export default function MessageCheck() {
         ? <textarea className={input} rows="6" maxLength="5000" value={text} onChange={e => setText(e.target.value)}
           placeholder="Paste the message you received" required />
         : <input className={input} value={text} onChange={e => setText(e.target.value)} placeholder="https://…" required />}
-      <p className="text-sm text-gray-400">Nothing you paste here is saved.</p>
+      <div className="flex flex-wrap items-center gap-2 text-sm text-gray-400">Try an example:
+        {EXAMPLES[mode].map(([label, sample]) => <button key={label} type="button" className="text-[#6FFAFF] underline underline-offset-4 px-2 py-1"
+          onClick={() => { setText(sample); setResult(null); }}>{label}</button>)}</div>
+      <p className="text-sm text-gray-400">Works with English, Hinglish and common Hindi phrases. Nothing you paste here is saved.</p>
       <button className={button} disabled={busy}>{busy ? 'Checking…' : 'Check'}</button>
     </form>
     <ErrorText message={error} />
