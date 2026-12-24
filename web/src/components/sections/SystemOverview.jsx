@@ -2,9 +2,9 @@ import React from 'react';
 import { motion } from 'framer-motion';
 import TiltCard from '../ui/TiltCard';
 
-export default function SystemOverview() {
+export default function SystemOverview({ ready }) {
     return (
-        <section className="relative w-full bg-[#050505] min-h-screen flex flex-col items-center pt-0 -mt-[8vh] z-20" onMouseMove={(e) => {
+        <section id="system" className="relative w-full bg-[#050505] min-h-screen flex flex-col items-center pt-0 -mt-[8vh] z-20" onMouseMove={(e) => {
             const cards = document.querySelectorAll('.tilt-card');
             cards.forEach(card => {
                 const rect = card.getBoundingClientRect();
@@ -63,27 +63,36 @@ export default function SystemOverview() {
                         title="Central Intelligence Core"
                         subtitle="The RBI brain overseeing all banks"
                         image="/assets/cia.png"
+                        page="overview"
                         delay={0.2}
                     />
                     <CoreCard
                         title="Bank Intelligence Layer"
                         subtitle="Advanced analytics for all connected banks"
                         image="/assets/bank.png"
+                        page="aml"
                         delay={0.4}
                     />
                     <CoreCard
                         title="Mule Network Graph"
                         subtitle="Visualizing suspicious transaction patterns"
                         image="/assets/network.png"
+                        page={ready ? 'network' : 'analysis'}
                         delay={0.6}
                     />
                 </motion.div>
             </div>
+
+            <footer className="w-full py-10 text-center">
+                <p className="text-[10px] text-[#6FFAFF]/40 font-[Inter] uppercase tracking-[0.3em]">
+                    DETECTRA – The Intelligence Layer of India's Financial System
+                </p>
+            </footer>
         </section>
     );
 }
 
-function CoreCard({ title, subtitle, image, delay }) {
+function CoreCard({ title, subtitle, image, page, delay }) {
     return (
         <motion.div
             initial={{ opacity: 0, y: 30 }}
@@ -111,7 +120,7 @@ function CoreCard({ title, subtitle, image, delay }) {
                     <p className="text-lg text-gray-500 font-[Inter] mb-8 max-w-[280px]">
                         {subtitle}
                     </p>
-                    <button className="group relative px-8 py-3 bg-[#6FFAFF]/5 backdrop-blur-xl border border-[#6FFAFF]/30 text-black font-bold uppercase tracking-[0.2em] hover:bg-[#6FFAFF] hover:text-black transition-all duration-300 rounded-sm overflow-hidden min-w-[180px]">
+                    <button aria-label={`Explore ${title}`} onClick={() => { window.location.hash = page; }} className="group relative px-8 py-3 bg-[#6FFAFF]/5 backdrop-blur-xl border border-[#6FFAFF]/30 text-[#6FFAFF] font-bold uppercase tracking-[0.2em] hover:bg-[#6FFAFF] hover:text-black transition-all duration-300 rounded-sm overflow-hidden min-w-[180px]">
                         <span className="relative z-10">Explore</span>
                         <div className="absolute inset-0 bg-[#6FFAFF] transform scale-x-0 group-hover:scale-x-100 transition-transform origin-left duration-300 z-0"></div>
                     </button>

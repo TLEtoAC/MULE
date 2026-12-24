@@ -107,14 +107,14 @@ export default function Hero() {
                         transition={{ duration: 1, delay: 0.3 }}
                         className="flex flex-col md:flex-row items-center justify-center gap-8 mb-1 scale-100 origin-bottom mt-10"
                     >
-                        <button className="group relative px-10 py-4 bg-[#6FFAFF]/5 backdrop-blur-xl border border-[#6FFAFF]/30 text-[#6FFAFF] font-bold uppercase tracking-[0.25em] hover:bg-[#6FFAFF] hover:text-black transition-all duration-300 rounded-sm overflow-hidden min-w-[240px]">
+                        <button onClick={() => { window.location.hash = 'analysis'; }} className="group relative px-10 py-4 bg-[#6FFAFF]/5 backdrop-blur-xl border border-[#6FFAFF]/30 text-[#6FFAFF] font-bold uppercase tracking-[0.25em] hover:bg-[#6FFAFF] hover:text-black transition-all duration-300 rounded-sm overflow-hidden min-w-[240px]">
                             <span className="relative z-10 flex items-center justify-center gap-3 text-sm drop-shadow-[0_0_8px_rgba(111,250,255,0.8)]">
                                 <Scan size={16} /> Scan Transaction
                             </span>
                             <div className="absolute inset-0 bg-[#6FFAFF] transform scale-x-0 group-hover:scale-x-100 transition-transform origin-left duration-300 z-0"></div>
                         </button>
 
-                        <button className="group px-10 py-4 bg-black/40 backdrop-blur-xl border border-white/10 text-white font-bold uppercase tracking-[0.25em] hover:bg-white/10 hover:border-white/30 transition-all duration-300 rounded-sm min-w-[240px] flex items-center justify-center gap-3 text-sm">
+                        <button onClick={() => document.getElementById('system')?.scrollIntoView({ behavior: 'smooth' })} className="group px-10 py-4 bg-black/40 backdrop-blur-xl border border-white/10 text-white font-bold uppercase tracking-[0.25em] hover:bg-white/10 hover:border-white/30 transition-all duration-300 rounded-sm min-w-[240px] flex items-center justify-center gap-3 text-sm">
                             <Eye size={16} /> View System
                         </button>
                     </motion.div>
