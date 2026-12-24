@@ -89,6 +89,8 @@ class ApiTests(unittest.TestCase):
 
     def test_statement_check_is_not_stored(self):
         lines = ["Date,Narration,Amount,Type"]
+        for day in range(1, 8):
+            lines.append(f"0{day}/02/2024,Friend{day},1000,CR")
         for day in range(1, 6):
             lines += [f"0{day}/01/2024,Stranger{day},10000,CR", f"0{day}/01/2024,Handler,9900,DR"]
         for month in range(1, 5):

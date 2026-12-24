@@ -32,12 +32,12 @@ export const Verdict = ({ level, title, children }) => {
   </MotionDiv>;
 };
 
-export const Help = ({ help }) => help ? <p className="flex flex-wrap items-center gap-2 text-sm text-gray-300">
-  <Phone size={16} className="text-[#6FFAFF]" aria-hidden /> Lost money? Call
-  <a className="text-[#6FFAFF] font-bold" href={'tel:' + help.helpline}>{help.helpline}</a> right away and report at
-  <a className="text-[#6FFAFF] underline-offset-4 hover:underline" href={help.portal} target="_blank" rel="noreferrer">cybercrime.gov.in</a>.
-  Report scam calls and messages on
-  <a className="text-[#6FFAFF] underline-offset-4 hover:underline" href={help.chakshu} target="_blank" rel="noreferrer">Chakshu</a>.
+export const Help = ({ help }) => help ? <p className="text-sm text-gray-300 leading-relaxed">
+  <Phone size={16} className="inline -mt-0.5 mr-2 text-[#6FFAFF]" aria-hidden />
+  Lost money? Call <a className="text-[#6FFAFF] font-bold" href={'tel:' + help.helpline}>{help.helpline}</a> right away
+  and report at <a className="text-[#6FFAFF] underline-offset-4 hover:underline" href={help.portal} target="_blank" rel="noreferrer">cybercrime.gov.in</a>.
+  Report scam calls and messages on <a className="text-[#6FFAFF] underline-offset-4 hover:underline" href={help.chakshu}
+    target="_blank" rel="noreferrer">Chakshu</a>.
 </p> : null;
 
 export const ErrorText = ({ message }) => message

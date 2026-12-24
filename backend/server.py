@@ -24,6 +24,12 @@ import threading
 import subprocess
 import json
 
+# Windows consoles and redirected logs default to cp1252, which cannot print ✓/✗ or ₹.
+for stream in (sys.stdout, sys.stderr):
+    if hasattr(stream, "reconfigure"):
+        stream.reconfigure(encoding="utf-8", errors="replace")
+CHILD_ENV = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1"}
+
 app = Flask(__name__)
 # Max upload size: 50MB (adjust as needed)
 app.config['MAX_CONTENT_LENGTH'] = 50 * 1024 * 1024
@@ -133,7 +139,7 @@ def run_pipeline_thread(job_id, input_csv):
             cwd=BASE_DIR,
             stdout=subprocess.PIPE, 
             stderr=subprocess.STDOUT, 
-            text=True,
+            text=True, encoding="utf-8", errors="replace", env=CHILD_ENV,
             bufsize=1
         )
         
@@ -692,7 +698,7 @@ def run_sar_thread(job_id, account_id, csv_path):
             [sar_python, SAR_SCRIPT, account_id, csv_path],
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,   # merge stderr → stdout
-            text=True,
+            text=True, encoding="utf-8", errors="replace", env=CHILD_ENV,
             bufsize=1                   # line-buffered
         )
 

@@ -162,3 +162,6 @@ SAR/confirmed_mule_chains.csv
 
 # Consumer safety data (reports, hash key)
 backend/data/
+
+# Uploaded statements and pipeline runs (customer data, never commit)
+uploads/

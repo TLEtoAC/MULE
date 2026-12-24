@@ -11,12 +11,12 @@ import numpy as np
 import pandas as pd
 
 DEFAULTS = dict(
-    pass_through_hours=24, pass_through_retention=0.2, min_pass_through=3,
+    pass_through_hours=72, large_credit=5, forward_share=0.8, min_pass_through=2,
     fan_in_senders=8, fan_out_receivers=8, fan_ratio=3,
     # Common Indian reporting and verification points: PAN quoting (₹50,000),
     # cash receipt cap (₹2 lakh) and cash transaction reports (₹10 lakh).
     reporting_limits=(50_000, 200_000, 1_000_000), structuring_band=0.1, min_structuring=3,
-    round_trip_parties=2,
+    round_trip_parties=3, round_trip_days=7, round_trip_tolerance=0.02,
     dormant_days=90, burst_days=7, burst_entries=10,
     new_account_days=30, new_account_entries=20,
     round_unit=1_000, round_share=0.6, min_round=5,
@@ -36,19 +36,22 @@ NONE = "None detected"
 
 
 def _pass_through(inc, out, s):
+    """Unusually large credits that are mostly sent on within the window (sudden inflow, then outflow)."""
     if inc.empty or out.empty:
         return None
-    inflow, outflow = inc.amount.sum(), out.amount.sum()
-    retention = max(inflow - outflow, 0) / inflow if inflow else 1.0
-    debits = np.sort(out.timestamp.values)
-    credits = inc.timestamp.values
-    index = np.searchsorted(debits, credits, side="left")
-    valid = index < len(debits)
-    waits = (debits[index[valid]] - credits[valid]) / np.timedelta64(1, "h")
-    quick = int((waits <= s["pass_through_hours"]).sum())
-    if quick >= s["min_pass_through"] and retention <= s["pass_through_retention"]:
-        return (f"{quick} credits were followed by a debit within {s['pass_through_hours']} h; "
-                f"{retention:.0%} of inflow kept")
+    typical = inc.amount.median()
+    debit_times = out.timestamp.values
+    debit_amounts = out.amount.values
+    window = np.timedelta64(int(s["pass_through_hours"] * 3600), "s")
+    forwarded = 0
+    for when, amount in zip(inc.timestamp.values, inc.amount.values):
+        if amount < s["large_credit"] * typical:
+            continue
+        after = (debit_times >= when) & (debit_times <= when + window)
+        forwarded += debit_amounts[after].sum() >= s["forward_share"] * amount
+    if forwarded >= s["min_pass_through"]:
+        return (f"{forwarded} unusually large credits were mostly sent on within "
+                f"{s['pass_through_hours']} h")
 
 
 def _fan(inc, out, s):
@@ -71,12 +74,23 @@ def _structuring(rows, s):
 
 
 def _round_tripping(inc, out, s):
-    first_out = out.groupby("counterparty").timestamp.min()
-    last_in = inc.groupby("counterparty").timestamp.max()
-    both = first_out.index.intersection(last_in.index)
-    returned = [p for p in both if first_out[p] < last_in[p]]
+    """Money sent to a party that comes back from the same party in a similar amount."""
+    window = pd.Timedelta(days=s["round_trip_days"])
+    returned = set()
+    incoming = inc.groupby("counterparty")
+    for party, sent in out.groupby("counterparty"):
+        if party not in incoming.groups:
+            continue
+        back = incoming.get_group(party)
+        for when, amount in zip(sent.timestamp, sent.amount):
+            match = back[(back.timestamp > when) & (back.timestamp <= when + window)
+                         & ((back.amount - amount).abs() <= s["round_trip_tolerance"] * amount)]
+            if len(match):
+                returned.add(party)
+                break
     if len(returned) >= s["round_trip_parties"]:
-        return f"Money sent to and later received back from {len(returned)} parties"
+        return (f"Similar amounts sent to and returned from {len(returned)} parties "
+                f"within {s['round_trip_days']} days")
 
 
 def _dormant(rows, s):

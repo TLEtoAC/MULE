@@ -11,6 +11,7 @@ Compliance rules this module follows:
 """
 import hashlib
 import hmac
+import math
 import os
 import re
 import secrets
@@ -166,7 +167,17 @@ def limited(count, seconds):
 
 
 def _body():
-    return request.get_json(silent=True) or {}
+    body = request.get_json(silent=True)
+    return body if isinstance(body, dict) else {}
+
+
+def _amount(value, cap=1e12):
+    """Parse a rupee amount; reject negatives, NaN and infinity."""
+    try:
+        number = float(value or 0)
+    except (TypeError, ValueError):
+        return 0.0
+    return round(number, 2) if math.isfinite(number) and 0 <= number <= cap else 0.0
 
 
 # ── Payee check ───────────────────────────────────────────────────────────────
@@ -227,10 +238,7 @@ def check_payee():
     if not kind or kind == "link":
         return jsonify(error="Enter a valid UPI ID, 10-digit mobile number or account number."), 400
     found = _reports_for(_hash_identifier(kind, value))
-    try:
-        amount = max(float(body.get("amount") or 0), 0)
-    except (TypeError, ValueError):
-        amount = 0
+    amount = _amount(body.get("amount"))
     first_time = bool(body.get("firstTime"))
     names = name_check(body.get("expectedName"), body.get("payeeName"))
     level = _level(found["reports"])
@@ -318,7 +326,8 @@ def check_link(url):
         flag(3, "Uses a raw number address instead of a website name.")
     if "xn--" in host:
         flag(3, "Uses look-alike letters that can imitate a real website.")
-    if not _is_official(host) and any(b in host.replace("-", "") for b in BRANDS):
+    parts = re.split(r"[.\-]", host)
+    if not _is_official(host) and any(part.startswith(brand) for part in parts for brand in BRANDS):
         flag(3, "Uses a bank, payment or government name but is not its official website.")
     if host in SHORTENERS:
         flag(2, "A shortened link hides where it really goes.")
@@ -447,7 +456,7 @@ ALIASES = {"date": "timestamp", "txn_date": "timestamp", "transaction_date": "ti
            "dr_cr": "direction", "cr_dr": "direction"}
 DIRECTIONS = {"in": "in", "credit": "in", "cr": "in", "c": "in", "out": "out", "debit": "out", "dr": "out", "d": "out"}
 WARNINGS = {
-    "pass_through": "Money arrives and leaves your account quickly. This is how accounts used by fraudsters look. "
+    "pass_through": "Large amounts arrive and leave your account within days. This is how accounts used by fraudsters look. "
                     "If someone asked you to receive and forward money, stop, tell your bank and call 1930.",
     "collector": "Many different people send money to you. If you don't know them, your account may be being misused.",
     "distributor": "You send money to many different people. Check that you know every payee.",
@@ -603,10 +612,7 @@ def create_recovery():
     body = _body()
     if not _consented(body):
         return jsonify(error="Please agree to the privacy notice first."), 400
-    try:
-        amount = round(max(float(body.get("amount") or 0), 0), 2)
-    except (TypeError, ValueError):
-        amount = 0
+    amount = _amount(body.get("amount"))
     incident = str(body.get("incidentDate") or "")[:10]
     try:
         incident = date.fromisoformat(incident).isoformat() if incident else None

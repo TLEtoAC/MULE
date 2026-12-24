@@ -58,8 +58,8 @@ function Landing() {
 
 function Tool({ tool }) {
   const Page = PAGES[tool.id];
-  return <div className="grid lg:grid-cols-[16rem_1fr] gap-8">
-    <aside className="lg:sticky lg:top-32 self-start space-y-4">
+  return <div className="grid grid-cols-1 lg:grid-cols-[16rem_1fr] gap-8">
+    <aside className="lg:sticky lg:top-32 self-start space-y-4 min-w-0">
       <a href="#safety" className="inline-flex items-center gap-2 text-sm text-[#6FFAFF] font-[Rajdhani] font-semibold uppercase tracking-widest">
         <ArrowLeft size={16} aria-hidden /> Safety hub</a>
       <nav aria-label="Safety tools" className="flex lg:flex-col gap-2 overflow-x-auto pb-1">

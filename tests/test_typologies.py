@@ -12,12 +12,18 @@ def statement(rows, account="A"):
 
 class TypologyTests(unittest.TestCase):
     def test_pass_through(self):
-        rows = []
-        for day in range(1, 5):
-            rows += [(f"S{day}", "in", 10_000, f"2024-01-0{day} 10:00"),
-                     ("X", "out", 9_900, f"2024-01-0{day} 14:00")]
+        rows = [(f"Friend{d}", "in", 2_000, f"2024-01-{d:02d}") for d in range(1, 11)]
+        rows += [("Stranger1", "in", 50_000, "2024-01-12 10:00"), ("X", "out", 30_000, "2024-01-12 15:00"),
+                 ("Y", "out", 19_000, "2024-01-13 09:00"),
+                 ("Stranger2", "in", 60_000, "2024-01-20 10:00"), ("X", "out", 58_000, "2024-01-21 10:00")]
         result = classify(statement(rows))
         self.assertEqual(result.loc["A", "mule_type"], "Pass-through mule")
+
+    def test_large_credit_that_stays_is_not_pass_through(self):
+        rows = [(f"Friend{d}", "in", 2_000, f"2024-01-{d:02d}") for d in range(1, 11)]
+        rows += [("Bonus", "in", 50_000, "2024-01-12"), ("Shop", "out", 1_000, "2024-01-12"),
+                 ("Bonus", "in", 60_000, "2024-02-12"), ("Shop", "out", 1_500, "2024-02-13")]
+        self.assertNotIn("pass_through", classify(statement(rows)).loc["A", "typologies"])
 
     def test_salary_account_is_not_flagged(self):
         rows = [("Employer", "in", 52_345, f"2024-0{m}-01") for m in range(1, 7)]
@@ -38,9 +44,16 @@ class TypologyTests(unittest.TestCase):
         self.assertIn("distributor", classify(statement(rows)).loc["A", "typologies"])
 
     def test_round_tripping(self):
-        rows = [("P", "out", 5_000, "2024-01-01"), ("P", "in", 5_000, "2024-01-05"),
-                ("Q", "out", 7_000, "2024-01-02"), ("Q", "in", 7_000, "2024-01-06")]
+        rows = []
+        for i, party in enumerate("PQR"):
+            rows += [(party, "out", 5_000 + i, f"2024-01-0{i + 1}"), (party, "in", 5_000 + i, f"2024-01-0{i + 4}")]
         self.assertIn("round_tripping", classify(statement(rows)).loc["A", "typologies"])
+
+    def test_paying_friends_back_is_not_round_tripping(self):
+        rows = [("P", "out", 500, "2024-01-01"), ("P", "in", 2_300, "2024-01-20"),
+                ("Q", "out", 900, "2024-01-02"), ("Q", "in", 400, "2024-01-03"),
+                ("R", "out", 1_000, "2024-01-02"), ("R", "in", 1_000, "2024-03-01")]
+        self.assertNotIn("round_tripping", classify(statement(rows)).loc["A", "typologies"])
 
     def test_sleeper_account(self):
         rows = [("Old", "in", 500, "2023-01-01")]
