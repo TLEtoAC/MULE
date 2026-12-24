@@ -1,4 +1,5 @@
 from groq_client import groq_chat
+from report import legal_query, pattern
 import os
 import sys
 import json
@@ -249,6 +250,12 @@ phase3_chain = (
         "chain_text": RunnableLambda(lambda x: row_to_text(x["row"]))
     })
     | RunnableAssign({
+        "type": (
+            RunnableLambda(lambda x: {"chain_text": x["chain_text"]})
+            | classification_prompt | llm | StrOutputParser() | RunnableLambda(pattern)
+        )
+    })
+    | RunnableAssign({
         "summary": (
             RunnableLambda(lambda x: {"chain_text": x["chain_text"]})
             | summary_prompt | llm | StrOutputParser()
@@ -258,15 +265,9 @@ phase3_chain = (
             | pattern_prompt | llm | StrOutputParser()
         ),
         "legal_context": (
-            RunnableLambda(lambda x: x["input"])
+            RunnableLambda(lambda x: legal_query(x["type"]))
             | retriever
             | RunnableLambda(format_docs)
-        )
-    })
-    | RunnableAssign({
-        "type": (
-            RunnableLambda(lambda x: {"chain_text": x["chain_text"]})
-            | classification_prompt | llm | StrOutputParser()
         )
     })
     # flatten all stats into top-level keys for the prompts
@@ -283,7 +284,7 @@ phase3_chain = (
         "is_mule_cluster":   RunnableLambda(lambda x: str(x["row"]["is_mule_cluster"])),
         "confirmed_mule_chain": RunnableLambda(lambda x: str(x["row"]["confirmed_mule_chain"])),
     })
-    | router
+    | RunnableAssign({"report": router})
 )
 
 # ── Run ───────────────────────────────────────────────────────────────────────
@@ -319,15 +320,15 @@ def generate_sar_for_account(account_id, df):
             "Subject" if node == account_id else f"Party {i}"
             for i, node in enumerate(nodes, 1)
         )
-        sar_text = phase3_chain.invoke({
+        draft = phase3_chain.invoke({
             "row": row,
-            "account_id": "Subject",
-            "input": "money laundering regulations"
+            "account_id": "Subject"
         })
+        meta["pattern"] = draft["type"]
 
         results.append({
             "meta": meta,
-            "sar": sar_text
+            "sar": draft["report"]
         })
 
     # Emit one JSON object per line so the backend can detect completion

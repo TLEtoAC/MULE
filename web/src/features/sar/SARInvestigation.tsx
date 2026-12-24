@@ -1,5 +1,8 @@
 import React, { useState, useCallback, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { flushSync } from 'react-dom';
+import { staffFetch } from '../auth/session';
+import { riskLevel as statedRisk, splitReport } from './report';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 interface ChainMeta {
@@ -15,6 +18,7 @@ interface ChainMeta {
   time_span_hours: number;
   is_mule_cluster: boolean;
   confirmed_mule_chain: boolean;
+  pattern?: 'Layering' | 'Smurfing' | 'LowRisk';
 }
 
 interface SARChain {
@@ -29,51 +33,24 @@ interface SARResult {
 }
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
-import { staffFetch } from '../auth/session';
-
-function classifyType(sarText: string): 'Layering' | 'Smurfing' | 'LowRisk' {
-  const t = sarText.toLowerCase();
-  if (t.includes('layering')) return 'Layering';
-  if (t.includes('smurfing')) return 'Smurfing';
-  return 'LowRisk';
-}
-
-function parseSection(text: string, heading: string): string | null {
-  // Match numbered sections like "1. Summary" or "**1. Summary**"
-  const escapedHeading = heading.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const re = new RegExp(
-    `(?:\\*{0,2}\\d+\\.\\s*${escapedHeading}\\*{0,2})[\\s\\S]*?(?=\\n\\*{0,2}\\d+\\.|$)`,
-    'i'
-  );
-  const m = text.match(re);
-  if (!m) return null;
-  return m[0].replace(/^\*{0,2}\d+\.\s*[^\n]+\*{0,2}\n?/, '').trim();
+function Bold({ text }: { text: string }) {
+  // The draft is AI-written, so render it as text and never as HTML.
+  return <>{text.split(/\*\*(.+?)\*\*/g).map((part, i) => i % 2 ? <strong key={i}>{part}</strong> : part)}</>;
 }
 
 function MarkdownText({ text }: { text: string }) {
-  // Very lightweight markdown: bold, bullets
-  const lines = text.split('\n');
+  // Very lightweight markdown: bold, bullets and headings
   return (
     <>
-      {lines.map((line, i) => {
-        // Bold
-        const bold = line.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
-        // Bullet
-        const isBullet = /^[\-\*•]\s/.test(line.trim());
-        return isBullet ? (
-          <li
-            key={i}
-            className="ml-4 list-none flex gap-2 text-sm leading-relaxed text-gray-300"
-          >
+      {text.split('\n').map((raw, i) => {
+        const line = raw.trim().replace(/^#{1,6}\s+/, '');
+        return /^[-*•]\s/.test(line) ? (
+          <li key={i} className="ml-4 list-none flex gap-2 text-sm leading-relaxed text-gray-300">
             <span className="text-[#6FFAFF] mt-1 shrink-0">▸</span>
-            <span dangerouslySetInnerHTML={{ __html: bold.replace(/^[\-\*•]\s/, '') }} />
+            <span><Bold text={line.replace(/^[-*•]\s+/, '')} /></span>
           </li>
-        ) : line.trim() ? (
-          <p
-            key={i}
-            className="text-sm leading-relaxed text-gray-300 mb-1"
-            dangerouslySetInnerHTML={{ __html: bold }}
-          />
+        ) : line ? (
+          <p key={i} className="text-sm leading-relaxed text-gray-300 mb-1"><Bold text={line} /></p>
         ) : (
           <div key={i} className="h-2" />
         );
@@ -83,9 +60,10 @@ function MarkdownText({ text }: { text: string }) {
 }
 
 // ── SAR Report Card ────────────────────────────────────────────────────────────
-function SARCard({ chain, index }: { chain: SARChain; index: number }) {
+function SARCard({ chain, index, printing }: { chain: SARChain; index: number; printing: boolean }) {
   const { meta, sar } = chain;
-  const type = classifyType(sar);
+  const type = meta.pattern;
+  const sections = splitReport(sar);
   const [expanded, setExpanded] = useState(index === 0);
 
   const typeColors: Record<string, string> = {
@@ -94,16 +72,14 @@ function SARCard({ chain, index }: { chain: SARChain; index: number }) {
     LowRisk: 'text-green-400 border-green-500/40 bg-green-500/10',
   };
 
-  const riskMatch = sar.match(/risk level[:\s]*\*{0,2}(high|medium|low)\*{0,2}/i);
-  const riskLevel = riskMatch ? riskMatch[1].toUpperCase() : (meta.mule_score > 0.7 ? 'HIGH' : meta.mule_score > 0.4 ? 'MEDIUM' : 'LOW');
+  const stated = statedRisk(sections);
+  const riskLevel = stated ?? (meta.mule_score > 0.7 ? 'HIGH' : meta.mule_score > 0.4 ? 'MEDIUM' : 'LOW');
 
   const riskBadge = {
     HIGH: 'bg-red-500/20 text-red-400 border-red-500/40',
     MEDIUM: 'bg-orange-500/20 text-orange-400 border-orange-500/40',
     LOW: 'bg-green-500/20 text-green-400 border-green-500/40',
   }[riskLevel] ?? 'bg-gray-500/20 text-gray-400 border-gray-500/40';
-
-  const SECTIONS = ['Summary', 'Account Role in Chain', 'Suspicious Indicators', 'Network Description', 'Risk Level', 'Legal Violations'];
 
   return (
     <motion.div
@@ -120,20 +96,20 @@ function SARCard({ chain, index }: { chain: SARChain; index: number }) {
         <div className="flex items-center gap-4">
           <span className="text-xs font-mono text-[#6FFAFF]/60">CHAIN {meta.chain_index}/{meta.total_chains}</span>
           <span className="text-sm font-bold font-[Rajdhani] tracking-widest text-white">ID #{meta.chain_id}</span>
-          <span className={`text-[10px] font-bold uppercase tracking-widest px-2 py-0.5 rounded-full border ${typeColors[type]}`}>
-            {type}
-          </span>
+          {type && <span className={`text-[10px] font-bold uppercase tracking-widest px-2 py-0.5 rounded-full border ${typeColors[type]}`}>
+            {type === 'LowRisk' ? 'No clear pattern' : type}
+          </span>}
           <span className={`text-[10px] font-bold uppercase tracking-widest px-2 py-0.5 rounded-full border ${riskBadge}`}>
-            {riskLevel} RISK
+            {riskLevel} RISK{!stated && ' (model score)'}
           </span>
         </div>
         <span className="text-[#6FFAFF]/50 text-lg">{expanded ? '▲' : '▼'}</span>
       </button>
 
       <AnimatePresence initial={false}>
-        {expanded && (
+        {(expanded || printing) && (
           <motion.div
-            initial={{ height: 0 }}
+            initial={printing ? false : { height: 0 }}
             animate={{ height: 'auto' }}
             exit={{ height: 0 }}
             transition={{ duration: 0.3 }}
@@ -160,24 +136,14 @@ function SARCard({ chain, index }: { chain: SARChain; index: number }) {
 
               {/* SAR Sections */}
               <div className="space-y-4 mt-2">
-                {SECTIONS.map(section => {
-                  const content = parseSection(sar, section);
-                  return content ? (
-                    <div key={section} className="border border-white/5 rounded-xl p-4 bg-black/20">
-                      <h4 className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#6FFAFF] mb-3 print:text-black">
-                        {section}
-                      </h4>
-                      <MarkdownText text={content} />
-                    </div>
-                  ) : null;
-                })}
-
-                {/* Fallback: full text if section parsing yielded nothing */}
-                {SECTIONS.every(s => !parseSection(sar, s)) && (
-                  <div className="border border-white/5 rounded-xl p-4 bg-black/20">
-                    <MarkdownText text={sar} />
+                {sections.map(({ title, body }) => (
+                  <div key={title} className="border border-white/5 rounded-xl p-4 bg-black/20">
+                    <h4 className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#6FFAFF] mb-3 print:text-black">
+                      {title}
+                    </h4>
+                    <MarkdownText text={body} />
                   </div>
-                )}
+                ))}
               </div>
             </div>
           </motion.div>
@@ -245,7 +211,7 @@ export default function SARInvestigation() {
           stopPolling();
           setResult(data.output);
           setPhase('result');
-        } else if (data.status === 'error') {
+        } else if (data.status === 'error' || res.status === 404) {
           stopPolling();
           setErrorMsg(data.error || 'Unknown error from SAR engine');
           setPhase('error');
@@ -289,6 +255,16 @@ export default function SARInvestigation() {
     setJobId(null);
   };
 
+  // Open every report before printing, including with Ctrl+P, so none is missing from the PDF.
+  const [printing, setPrinting] = useState(false);
+  useEffect(() => {
+    const before = () => flushSync(() => setPrinting(true));
+    const after = () => setPrinting(false);
+    window.addEventListener('beforeprint', before);
+    window.addEventListener('afterprint', after);
+    return () => { window.removeEventListener('beforeprint', before); window.removeEventListener('afterprint', after); };
+  }, []);
+
   const handleDownloadPDF = () => {
     window.print();
   };
@@ -302,8 +278,9 @@ export default function SARInvestigation() {
       <style>{`
         @media print {
           body * { visibility: hidden !important; }
-          #sar-report, #sar-report * { visibility: visible !important; }
-          #sar-report { position: fixed; top: 0; left: 0; width: 100%; background: white !important; color: black !important; padding: 2rem; }
+          :has(#sar-report) { overflow: visible !important; }
+          #sar-report, #sar-report * { visibility: visible !important; color: black !important; background: transparent !important; overflow: visible !important; }
+          #sar-report { position: absolute; top: 0; left: 0; width: 100%; background: white !important; color: black !important; padding: 2rem; }
           .no-print { display: none !important; }
         }
       `}</style>
@@ -426,7 +403,7 @@ export default function SARInvestigation() {
                 </div>
 
                 {result.chains.map((chain, i) => (
-                  <SARCard key={chain.meta.chain_id} chain={chain} index={i} />
+                  <SARCard key={chain.meta.chain_id} chain={chain} index={i} printing={printing} />
                 ))}
               </div>
             </motion.div>
