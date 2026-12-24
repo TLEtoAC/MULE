@@ -240,3 +240,17 @@ The [eight duration experiments](detection/SEMIMARKOV.md) branch directly from
 Phase 2. Each adds a single feature block to the five-state model. The nine-state
 expansion is excluded from the classifier. The runner exports probabilities,
 mean holding times and exit counts separately. All configurations are opt-in.
+
+## 9. State-wise entropy
+
+The [six entropy experiments](detection/ENTROPY.md) use Phase 2 without
+duration features. For each state we measure how diverse its predecessors
+and successors are, separately for days and weeks. The reverse probabilities
+come from the steady-state flow into that state. Keeping individual states
+lets the classifier distinguish patterns hidden by the overall entropy rate.
+
+With both directions and the source-trained cutoff, mean cross-file accuracy
+rose from 80.88% to 86.81%. False positives fell from 588 to 447 and total
+misses stayed at 73. Matched → Small accounted for 101 of the 141 fewer
+false positives. Recall dropped on both synthetic stress cohorts, so
+`--entropy-variant both` remains optional.

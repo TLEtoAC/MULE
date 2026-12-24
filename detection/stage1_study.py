@@ -7,7 +7,7 @@ import pandas as pd
 from sklearn.metrics import log_loss
 from threadpoolctl import threadpool_limits
 
-from detection import stage1, semimarkov
+from detection import stage1, semimarkov, entropy
 from detection.behaviour import split
 from detection.cluster_calibration import METHODS
 from detection.evaluation import metrics, transactions
@@ -20,7 +20,7 @@ from detection.thresholds import choose
 FILES = dict(D2="d2", Small="small_ts_matched", Matched="ts_matched")
 
 
-def prepare(src, directory, durations=False, combinations=False):
+def prepare(src, directory, durations=False, combinations=False, entropies=False):
     experiments = semimarkov.EXPERIMENTS if combinations else semimarkov.ORIGINAL
 
     def read(key):
@@ -33,7 +33,9 @@ def prepare(src, directory, durations=False, combinations=False):
     def case(e, labels, x=None):
         training = x is not None
         x = x if x is not None else stage1.blocks(e, settings=settings)[0]
-        if durations:
+        if entropies:
+            x = (x[:3], entropy.features(x))
+        elif durations:
             data = semimarkov.matrices(e, settings["limits"])
             frames = semimarkov.matrix_frames(data)
             extras = {name: semimarkov.features(name, frames, data, e, settings,
@@ -46,13 +48,13 @@ def prepare(src, directory, durations=False, combinations=False):
     cases.update({k: case(*read(k)) for k in FILES if k != src})
     for i in range(6):
         cases[str(i)] = case(*sample(3900+i, 250, [.02, .1, .2][i%3], [60, 120][i%2]))
-    if combinations:
+    if combinations or entropies:
         for i in range(6):
             cases[f"fresh{i}"] = case(*sample(7800+i, 250, [.02, .1, .2][i%3], [60, 120][i%2]))
     return cases, [case(*population(i)) for i in range(36)]
 
 
-def duration_study(src, cases, histories):
+def augmented_study(src, cases, histories):
     _, extras_by_variant = cases[src][0]
     for variant in ("baseline", *extras_by_variant):
         def augment(case):
@@ -112,10 +114,13 @@ if __name__ == "__main__":
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--durations", action="store_true", help="Compare eight five-state experiments")
     parser.add_argument("--combinations", action="store_true", help="Include duration combinations and fresh seeds")
+    parser.add_argument("--entropy", action="store_true", help="Compare six entropy variants and fresh seeds")
     args = parser.parse_args()
+    if args.entropy and (args.durations or args.combinations):
+        parser.error("Run entropy and duration studies separately")
     args.durations = args.durations or args.combinations
-    benchmark = duration_study if args.durations else study
+    benchmark = augmented_study if args.durations or args.entropy else study
     with threadpool_limits(limits=1):
-        inputs = prepare(args.source, args.uploads, args.durations, args.combinations)
+        inputs = prepare(args.source, args.uploads, args.durations, args.combinations, args.entropy)
         pd.DataFrame(benchmark(args.source, *inputs)).to_csv(
             args.output, index=False, float_format="%.10g")
