@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useState } from 'react';
+import SafetyTeaser from './safety/SafetyTeaser';
 
 const number = n => n.toLocaleString(undefined, { maximumFractionDigits: 2 });
 const percent = n => (100 * n).toFixed(2) + '%';
@@ -95,6 +96,7 @@ export default function Workspace({ run, review }) {
     {(!run || error) ? <>
       <p className="text-gray-300">{error || 'Upload a statement to explore payment volume, trace transfers and manage account reviews.'}</p>
       <a href="#analysis" className={action}>Upload statement →</a>
+      {!review && <SafetyTeaser />}
     </> : !data ? <p>Reading results…</p> : <>
       <p className="text-gray-400 break-words">{data.filename} · {data.start} — {data.end}</p>
       {review ? <Queue accounts={data.accounts} run={run} /> : <>
@@ -117,6 +119,7 @@ export default function Workspace({ run, review }) {
         <p>Flags are leads for human review. The network shows selected example paths.</p>
         <a href="#review" className={action}>Open queue →</a>
         <a href="#network" className="ml-5 text-[#6FFAFF]">Trace payments →</a>
+        <SafetyTeaser />
       </>}
     </>}
   </div>;

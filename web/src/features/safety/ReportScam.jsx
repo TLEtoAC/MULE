@@ -37,12 +37,9 @@ export default function ReportScam() {
   }
 
   return <div className="space-y-6">
-    <div className={panel + ' border-red-400/40'}>
-      <p className="text-lg font-semibold">Lost money? Act within the first hour.</p>
-      <p className="text-gray-300 mt-1">Call <a href="tel:1930" className="text-[#6FFAFF] font-semibold">1930</a> and file at
-        {' '}<a href="https://cybercrime.gov.in" target="_blank" rel="noreferrer" className="text-[#6FFAFF]">cybercrime.gov.in</a>.
-        Tell your bank within 3 working days to keep your liability at zero under RBI rules.</p>
-    </div>
+    <p className={panel + ' text-gray-300'}>Also file at{' '}
+      <a href="https://cybercrime.gov.in" target="_blank" rel="noreferrer" className="text-[#6FFAFF]">cybercrime.gov.in</a>{' '}
+      and tell your bank within 3 working days to keep your liability at zero under RBI rules.</p>
     {!saved ? <form onSubmit={submit} className={panel + ' grid md:grid-cols-2 gap-4'}>
       <label className="md:col-span-2">Scammer's UPI ID, mobile number, account number or website
         <input className={input + ' mt-2'} value={form.identifier} onChange={set('identifier')} required />

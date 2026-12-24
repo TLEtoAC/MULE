@@ -50,3 +50,19 @@ body {
   .print-area th, .print-area td { border: 1px solid #999; padding: 6px; text-align: left; vertical-align: top; }
   .print-area img { max-width: 100%; max-height: 60vh; margin-top: 12px; }
 }
+
+/* Safety hub headings use the display face like the rest of the site */
+.safety h3 {
+  font-family: var(--font-display);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--color-cyan);
+}
+.safety label { color: #d1d5db; font-size: 0.9rem; }
+.safety select option { background: #050505; }
+.safety input[type="file"] { color: #9ca3af; }
+.safety input[type="file"]::file-selector-button {
+  margin-right: 1rem; padding: 0.5rem 1rem; border-radius: 9999px; cursor: pointer;
+  border: 1px solid rgba(111, 250, 255, 0.4); background: rgba(111, 250, 255, 0.08); color: var(--color-cyan);
+  font-family: var(--font-display); font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em;
+}
