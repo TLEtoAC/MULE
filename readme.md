@@ -208,3 +208,15 @@ Compliance rules:
   and owners can dispute.
 
 Run tests with `python -m unittest discover -s tests -t .`.
+
+## Quick start on Windows
+
+Double-click **`start.bat`** in the project folder. It:
+1. finds Python 3.10+ (a project `.venv` if present) and installs any missing packages,
+2. asks once for a Groq API key so SAR drafts work (press Enter to skip; saved to `SAR\.env`),
+3. installs the frontend packages on first run,
+4. starts the backend (port 5001) and frontend (port 5173) in their own windows and opens the website.
+
+Run **`stop.bat`** (or close the two DETECTRA windows) to stop. Requires Python and Node.js LTS;
+the login screen uses Windows Hello (PIN, fingerprint or face).
+

@@ -304,7 +304,9 @@ def workspace(job_id):
         outgoing=events.amount.where(events.direction == "out", 0)
     ).groupby("account_id").agg(inflow=("incoming", "sum"), outflow=("outgoing", "sum"),
                                 partners=("counterparty", "nunique"), entries=("amount", "size"))
-    accounts = (verdict.join(summary, on="account_id").join(classify(events), on="account_id")
+    if "typologies" not in jobs[job_id]:
+        jobs[job_id]["typologies"] = classify(events)
+    accounts = (verdict.join(summary, on="account_id").join(jobs[job_id]["typologies"], on="account_id")
                 .sort_values("review_rank"))
     accounts["mule_type"] = accounts.mule_type.fillna(NONE)
     for column in ("typologies", "evidence"):

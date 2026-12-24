@@ -75,21 +75,23 @@ def _structuring(rows, s):
 
 def _round_tripping(inc, out, s):
     """Money sent to a party that comes back from the same party in a similar amount."""
-    window = pd.Timedelta(days=s["round_trip_days"])
-    returned = set()
-    incoming = inc.groupby("counterparty")
-    for party, sent in out.groupby("counterparty"):
-        if party not in incoming.groups:
-            continue
-        back = incoming.get_group(party)
-        for when, amount in zip(sent.timestamp, sent.amount):
-            match = back[(back.timestamp > when) & (back.timestamp <= when + window)
-                         & ((back.amount - amount).abs() <= s["round_trip_tolerance"] * amount)]
-            if len(match):
-                returned.add(party)
+    common = set(out.counterparty) & set(inc.counterparty)
+    if len(common) < s["round_trip_parties"]:
+        return None
+    window = np.timedelta64(s["round_trip_days"], "D")
+    back = {party: (rows.timestamp.values, rows.amount.values)
+            for party, rows in inc[inc.counterparty.isin(common)].sort_values("timestamp").groupby("counterparty")}
+    returned = 0
+    for party, sent in out[out.counterparty.isin(common)].groupby("counterparty"):
+        times, amounts = back[party]
+        for when, amount in zip(sent.timestamp.values, sent.amount.values):
+            lo = np.searchsorted(times, when, side="right")
+            hi = np.searchsorted(times, when + window, side="right")
+            if (np.abs(amounts[lo:hi] - amount) <= s["round_trip_tolerance"] * amount).any():
+                returned += 1
                 break
-    if len(returned) >= s["round_trip_parties"]:
-        return (f"Similar amounts sent to and returned from {len(returned)} parties "
+    if returned >= s["round_trip_parties"]:
+        return (f"Similar amounts sent to and returned from {returned} parties "
                 f"within {s['round_trip_days']} days")
 
 
