@@ -558,9 +558,10 @@ QUIZ = [
     ("A seller asks you to install AnyDesk so they can 'help with the refund'. You should:",
      ["Install it", "Refuse and end the conversation", "Install it but stay watching"], 1,
      "Screen-sharing apps let scammers see your OTPs and take over your phone."),
-    ("You notice an unauthorised transaction on your account. To keep your liability at zero you should tell your bank within:",
-     ["3 working days", "30 days", "6 months"], 0,
-     "RBI rules give zero customer liability for third-party fraud reported within 3 working days."),
+    ("You notice a payment you did not make. When should you tell your bank?",
+     ["The same day", "When the next statement comes", "After the police reply"], 0,
+     "Report at once. For third-party fraud, RBI rules give zero liability if you report within 5 calendar days "
+     "(payments from 1 January 2027) or 3 working days (earlier payments)."),
     ("Someone you met online asks you to receive money and send it on to another account. You should:",
      ["Help them", "Refuse; this is how mule accounts are recruited", "Keep a small commission"], 1,
      "Forwarding money for others is money laundering, even if you didn't know where it came from."),
@@ -580,7 +581,7 @@ def quiz():
 STEPS = {
     "called_1930": "Called the 1930 cyber fraud helpline",
     "filed_cybercrime": "Filed a complaint at cybercrime.gov.in",
-    "informed_bank": "Told my bank (within 3 working days for zero liability)",
+    "informed_bank": "Told my bank (same day is best; RBI limit is 5 calendar days, or 3 working days for payments before 2027)",
     "got_acknowledgement": "Got a complaint or acknowledgement number",
     "police_fir": "Filed a police FIR",
     "bank_response": "Bank replied",

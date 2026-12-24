@@ -39,7 +39,8 @@ export default function ReportScam() {
   return <div className="space-y-6">
     <p className={panel + ' text-gray-300'}>Also file at{' '}
       <a href="https://cybercrime.gov.in" target="_blank" rel="noreferrer" className="text-[#6FFAFF]">cybercrime.gov.in</a>{' '}
-      and tell your bank within 3 working days to keep your liability at zero under RBI rules.</p>
+      and tell your bank the same day. Reporting late can cost you RBI's protection: the limit is 5 calendar days for
+      payments from 1 January 2027, or 3 working days for earlier ones.</p>
     {!saved ? <form onSubmit={submit} className={panel + ' grid md:grid-cols-2 gap-4'}>
       <label className="md:col-span-2">Scammer's UPI ID, mobile number, account number or website
         <input className={input + ' mt-2'} value={form.identifier} onChange={set('identifier')} required />

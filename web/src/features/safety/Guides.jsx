@@ -41,7 +41,9 @@ const GUIDES = [
     id: 'paid', title: 'Just paid a scammer?', urgent: true, steps: [
       <>Call {link('tel:1930', '1930')} immediately. The first hour gives the best chance to freeze the money.</>,
       <>File a complaint at {link('https://cybercrime.gov.in', 'cybercrime.gov.in')} and note the acknowledgement number.</>,
-      'Tell your bank. Reporting an unauthorised transaction within 3 working days keeps your liability at zero under RBI rules.',
+      'Tell your bank the same day and ask for a complaint number.',
+      'If someone took the money without your approval, and neither you nor the bank was at fault, RBI rules give you zero liability when you report in time: 5 calendar days for payments from 1 January 2027, or 3 working days for earlier ones.',
+      'If you were tricked into paying, zero liability may not apply. Report anyway: for payments from 1 January 2027, RBI has a one-time compensation for some losses up to ₹50,000. It needs a report to both your bank and 1930 within 5 calendar days. Ask your bank if you qualify.',
       'Use the Report tab to warn others and the Recovery tab to track your case.',
     ],
   },
