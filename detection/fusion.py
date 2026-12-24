@@ -54,7 +54,7 @@ def tune_target(labels, raw, original):
 
 def detect(events, labels=None, bundle=None, epochs=30, adaptive=False, retune=False, snapshot=None, method="fixed",
            stage1_phase=None, cluster_method="blend", feature_phase=4,
-           duration_variant=None, observation_end=None, matrix_output=None):
+           duration_variant=None, observation_end=None, matrix_output=None, entropy_variant=None):
     training = bundle is None
     if method != "fixed" and (training or retune):
         raise ValueError("Dynamic cutoffs require frozen prediction without retuning")
@@ -65,10 +65,13 @@ def detect(events, labels=None, bundle=None, epochs=30, adaptive=False, retune=F
     print("STAGE 1: Markov Steady-State Computation", flush=True)
     if stage1_phase is not None and (not training or adaptive):
         raise ValueError("Stage 1 training requires fixed population limits and no saved bundle")
-    if duration_variant and (not training or not (stage1_phase == 2 or
+    if entropy_variant and duration_variant:
+        raise ValueError("Choose one experiment at a time")
+    if (entropy_variant or duration_variant) and (not training or not (stage1_phase == 2 or
                                                   (stage1_phase == 5 and feature_phase == 2))):
-        raise ValueError("Duration experiments require Phase 2 features during training")
+        raise ValueError("Feature experiments require Phase 2 features during training")
     if not training:
+        entropy_variant = bundle.get("settings", {}).get("entropy_variant")
         duration_variant = bundle.get("settings", {}).get("duration_variant")
     if observation_end is not None and duration_variant != "censored":
         raise ValueError("Observation end only applies to the censored experiment")
@@ -78,6 +81,11 @@ def detect(events, labels=None, bundle=None, epochs=30, adaptive=False, retune=F
         parts, settings = stage1.blocks(events, train if training else None,
                                         None if training else bundle["settings"])
         base, limits = parts[0], settings["limits"]
+        if entropy_variant:
+            from detection import entropy
+            parts[1] = parts[1].join(entropy.features(parts)[entropy_variant])
+            if training:
+                settings["entropy_variant"] = entropy_variant
         if duration_variant:
             from detection import semimarkov
             data = semimarkov.matrices(events, limits)

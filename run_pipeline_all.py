@@ -17,7 +17,7 @@ from detection.cluster_calibration import METHODS as CALIBRATIONS
 
 def run(path, output, model=None, epochs=30, adaptive=False, retune=False, profile=False, method="fixed",
         stage1_phase=None, cluster_method="blend", feature_phase=4,
-        duration_variant=None, observation_end=None):
+        duration_variant=None, observation_end=None, entropy_variant=None):
     if retune and model and Path(model).resolve() == (output / "results/adapted.joblib").resolve():
         raise ValueError("Use a separate output directory to preserve the source model")
     events, labels = transactions(path)
@@ -28,7 +28,8 @@ def run(path, output, model=None, epochs=30, adaptive=False, retune=False, profi
         events, labels, bundle, epochs, adaptive=adaptive, retune=retune,
         snapshot=snapshot, method=method, stage1_phase=stage1_phase,
         cluster_method=cluster_method, feature_phase=feature_phase,
-        duration_variant=duration_variant, observation_end=observation_end, matrix_output=matrices)
+        duration_variant=duration_variant, observation_end=observation_end, matrix_output=matrices,
+        entropy_variant=entropy_variant)
     paths, summary, clusters, confirmed = review_tables(graph, z, verdict)
     markov["label"] = np.where(verdict.bglr_pred, "mule", "normal")
     markov["risk_score"] = verdict.risk_score
@@ -58,6 +59,8 @@ def run(path, output, model=None, epochs=30, adaptive=False, retune=False, profi
         joblib.dump(fitted, results / "detector.joblib")
     metadata = dict(selected=fitted["choice"], evaluation=report,
                     mode="retune" if retune else "predict" if model else "train")
+    if fitted.get("settings", {}).get("entropy_variant"):
+        metadata["entropy_variant"] = fitted["settings"]["entropy_variant"]
     if matrices:
         metadata["duration_variant"] = fitted["settings"]["duration_variant"]
         if metadata["duration_variant"] == "censored":
@@ -81,18 +84,21 @@ if __name__ == "__main__":
     parser.add_argument("--cluster-method", choices=CALIBRATIONS)
     parser.add_argument("--feature-phase", type=int, choices=range(5),
                         help="Feature blocks to use for Phase 5 calibration (default 4)")
-    parser.add_argument("--duration-variant", choices=EXPERIMENTS, help="Add one Phase 2 duration experiment")
+    from detection.entropy import VARIANTS
+    experiment = parser.add_mutually_exclusive_group()
+    experiment.add_argument("--entropy-variant", choices=VARIANTS, help="Add state-wise Phase 2 entropy features")
+    experiment.add_argument("--duration-variant", choices=EXPERIMENTS, help="Add one Phase 2 duration experiment")
     parser.add_argument("--observation-end", help="Common snapshot endpoint for censored durations")
     args = parser.parse_args()
-    if args.duration_variant:
+    if args.duration_variant or args.entropy_variant:
         if args.model:
-            parser.error("The saved model determines the duration variant")
+            parser.error("The saved model determines the feature variant")
         if args.stage1_phase is None:
             args.stage1_phase = 2
         if args.stage1_phase == 5 and args.feature_phase is None:
             args.feature_phase = 2
         if args.stage1_phase not in (2, 5) or args.feature_phase not in (None, 2):
-            parser.error("Duration experiments require Phase 2 features")
+            parser.error("Feature experiments require Phase 2 features")
     if args.feature_phase is not None and args.stage1_phase != 5:
         parser.error("--feature-phase requires --stage1-phase 5")
     if args.cluster_method and args.stage1_phase != 5:
@@ -109,4 +115,5 @@ if __name__ == "__main__":
     run(args.input, args.output, args.model, adaptive=args.adaptive, retune=args.retune, profile=args.profile, method=args.threshold,
         stage1_phase=args.stage1_phase, cluster_method=args.cluster_method or "blend",
         feature_phase=4 if args.feature_phase is None else args.feature_phase,
-        duration_variant=args.duration_variant, observation_end=args.observation_end)
+        duration_variant=args.duration_variant, observation_end=args.observation_end,
+        entropy_variant=args.entropy_variant)
