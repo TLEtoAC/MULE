@@ -62,3 +62,7 @@ class FlowTests(unittest.TestCase):
         before = first()
         flows["s"].iloc[-1] = 999
         pd.testing.assert_series_equal(before, first())
+
+    def test_filter_preserves_original_and_rejects_duplicates(self):
+        x = pd.DataFrame(dict(base=[1, 2, 3], constant=[1]*3, reverse=[3, 2, 1], extra=[2, 1, 2]))
+        self.assertEqual(stage2.nonredundant(x, ["base"]), ["base", "extra"])

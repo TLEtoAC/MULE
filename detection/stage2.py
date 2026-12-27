@@ -36,6 +36,8 @@ BLOCKS = {"A1": matching}
 
 
 def experiment_flows(name, graphs, flow, source, labels):
+    if name == "A8":
+        return combined(graphs, flow, source, labels)
     if name == "A7":
         from detection.behaviour import split
         return peer_features(graphs, flow, source, split(labels[source])[0])
@@ -197,3 +199,29 @@ def peer_features(graphs, flow, source, train):
         z = (table - means.loc[ids].to_numpy()) / spread.loc[ids].to_numpy()
         result[k] = table.join(z.clip(-5, 5).add_prefix("peer_"))
     return result
+
+
+def nonredundant(table, original, threshold=.9):
+    """Keep baseline inputs first, then reject constant or near-duplicate additions."""
+    corr = table.corr().abs()
+    keep = list(original)
+    for key in table:
+        if key not in keep and table[key].nunique() > 1 and not (corr.loc[key, keep] >= threshold).any():
+            keep.append(key)
+    return keep
+
+
+def combined(graphs, flow, source, labels):
+    from detection.behaviour import split
+
+    combined_flow = {k: v.copy() for k, v in flow.items()}
+    for name in ("A1", "A2", "A3", "A4", "A5", "A6", "A7"):
+        for k, table in experiment_flows(name, graphs, flow, source, labels).items():
+            if name == "A1":
+                added = table[["paired_fraction", "median_delay", "amount_similarity"]].add_prefix("matched_")
+            else:
+                added = table.drop(columns=flow[k].columns)
+            combined_flow[k] = combined_flow[k].join(added)
+    train, _ = split(labels[source])
+    keep = nonredundant(combined_flow[source].loc[train], flow[source].columns)
+    return {k: table[keep] for k, table in combined_flow.items()}
