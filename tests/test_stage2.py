@@ -28,3 +28,9 @@ class FlowTests(unittest.TestCase):
         self.assertEqual(x["passed_30m"], 0)
         self.assertEqual(x["passed_60m"], .3)
         self.assertEqual(x["passed_10080m"], 1)
+
+    def test_retention_excludes_truncated_receipt(self):
+        x = stage2.retention([edge(0, 100, 0), edge(48, 50, 2)], [edge(1, 98, 1)])
+        self.assertAlmostEqual(x["retained_mean"], .02)
+        self.assertEqual(x["near_complete"], 1)
+        self.assertEqual(x["retention_coverage"], .5)
