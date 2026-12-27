@@ -111,13 +111,18 @@ flowchart TD
     A[Chronological statements] --> B[Daily and weekly activity]
     A --> C[Directed payment graph]
     B --> D[Two Markov matrices and steady-state vectors]
-    D --> E[42 behavioural features]
+    D --> E[42 original behavioural features]
+    E --> B1[Up to 122 behavioural features]
+    A --> B2[Transaction order and forwarding times]
+    B2 --> B1
+    D --> B3[Selected transitions, state entropy and relative durations]
+    B3 --> B1
     C --> F[8 financial flow features]
     C --> G[GraphSAGE encoder]
     E --> G
     G --> H[16 account and neighbourhood features]
-    E --> I[Behaviour alone]
-    E --> J[Behaviour plus flow]
+    B1 --> I[Behaviour alone]
+    B1 --> J[Behaviour plus flow]
     F --> J
     J --> K[Behaviour plus flow and network]
     H --> K
@@ -130,7 +135,7 @@ flowchart TD
 
 The diagram shows default training. When scoring a new file, the saved model reuses its selected features and fitted settings.
 
-1. **Behaviour** — Classify each day and week as ordinary, high inflow, high outflow, high frequency or idle. Each calendar has its own transition probabilities and long-run state weights. These describe activity patterns. The classifier converts the features into an account risk score.
+1. **Behaviour** — Classify each day and week as ordinary, high inflow, high outflow, high frequency or idle. Each calendar has its own transition probabilities and long-run state weights. These describe activity patterns. The classifier also uses seven transaction-order features, up to three extra transitions selected on training folds, incoming and outgoing entropy per state, and holding times smoothed against the training population and expressed as log ratios. The graph encoder keeps the original 42 inputs.
 2. **Financial flow** — Examine senders, recipients, payment delays, amount similarity and paths through the graph. Pairing receipts with later payments gives an estimate of onward movement. It cannot prove where the money went.
 3. **Network** — GraphSAGE learns numerical descriptions of accounts using their behaviour and directed transfers. Network evidence is limited when counterparties have no visible statement history.
 

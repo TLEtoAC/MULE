@@ -9,11 +9,11 @@ from detection.evaluation import metrics
 from detection.temporal import TemporalGraph
 
 
-def fit_candidates(tables, y, test):
+def fit_candidates(tables, y, test, transitions=None):
     report = {}
     models = {}
     for name, x in tables.items():
-        model, threshold, oof, quality = fit_model(x.loc[y.index], y, details=True)
+        model, threshold, oof, quality = fit_model(x.loc[y.index], y, details=True, transitions=transitions)
         # Fit a monotonic sigmoid to cross-fitted scores only.
         calibration = calibrate(y, oof)
         models[name] = (model, threshold, calibration)
@@ -24,6 +24,8 @@ def fit_candidates(tables, y, test):
         return choice, models, report
     for name, x in tables.items():
         model, threshold, calibration = models[name]
+        if transitions is not None:
+            x = x.join(transitions)[model.feature_names_in_]
         p = model.predict_proba(x.loc[test.index])[:, 1]
         report[name]["reliability"] = reliability(test, p, calibration)
         report[name]["held_out"] = metrics(test, p, p >= threshold)
@@ -132,15 +134,29 @@ def detect(events, labels=None, bundle=None, epochs=30, adaptive=False, retune=F
                                   calibration=cluster_method if stage1_phase == 5 else "raw",
                                   C=fitted["c"], feature_phase=fitted["depth"])
     else:
+        # Old and adaptive bundles keep their original 42-column behaviour schema.
+        core = None if training else bundle.get("core")
+        if training and not adaptive:
+            core = dict(entropy="both", duration="relative")
+        transitions = None
+        if core is not None:
+            from detection.stage1 import core_features
+            base, transitions = core_features(events, base, limits, core,
+                                              train if training else None, matrix_output)
         joint = base.join(flow)
         tables = {"behaviour": base, "flow": joint,
                   "graph": joint.join(z).join(context(graph, z, base.index))}
         if training:
-            choice, models, report = fit_candidates(tables, labels.loc[train], labels.loc[test])
+            choice, models, report = fit_candidates(tables, labels.loc[train], labels.loc[test], transitions)
             bundle = dict(limits=limits, encoder=state, choice=choice, models=models)
+            if core is not None:
+                bundle["core"] = core
         choice = bundle["choice"]
         model, cutoff, calibration = bundle["models"][choice]
         x = tables[choice.split(":")[0]]
+        if transitions is not None:
+            base = base.join(transitions)[bundle["models"]["behaviour"][0].feature_names_in_]
+            x = x.join(transitions)[model.feature_names_in_]
         p = model.predict_proba(x)[:, 1]
     if method != "fixed" and snapshot is None:
         snapshot = {}

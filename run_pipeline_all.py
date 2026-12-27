@@ -61,7 +61,10 @@ def run(path, output, model=None, epochs=30, adaptive=False, retune=False, profi
                     mode="retune" if retune else "predict" if model else "train")
     if fitted.get("settings", {}).get("entropy_variant"):
         metadata["entropy_variant"] = fitted["settings"]["entropy_variant"]
-    if matrices:
+    if fitted.get("core"):
+        metadata["entropy_variant"] = fitted["core"]["entropy"]
+        metadata["duration_variant"] = fitted["core"]["duration"]
+    elif matrices:
         metadata["duration_variant"] = fitted["settings"]["duration_variant"]
         if metadata["duration_variant"] == "censored":
             metadata["observation_end"] = str(observation_end or events.timestamp.max())

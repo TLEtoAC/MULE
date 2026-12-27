@@ -192,3 +192,25 @@ def predict(parts, fitted):
     raw = fitted["classifier"].predict_proba(x)[:, 1]
     mapping = fitted["mapping"]
     return x, raw, raw if mapping is None else mapping.predict(parts[0], raw)
+
+
+def core_features(events, base, limits, settings, train=None, matrix_output=None):
+    """Enrich default classifier inputs while retaining the original encoder schema."""
+    from detection import entropy, semimarkov
+
+    data = semimarkov.matrices(events, limits)
+    frames = semimarkov.matrix_frames(data)
+    # Recover the other five-state cells directly from the same two TPMs.
+    remaining = {}
+    for key, column in frames["transition"].items():
+        calendar, _, i, j = key.split("_")
+        cell = f"p{i}{j}"
+        if cell not in base:
+            remaining[f"{calendar}_{cell}"] = column
+    transitions = pd.DataFrame(remaining)
+    events_block = event_features(events)
+    uncertainty = entropy.features([base, events_block, transitions])[settings["entropy"]]
+    durations = semimarkov.features(settings["duration"], frames, data, events, settings, train)
+    if matrix_output is not None:
+        matrix_output.update(frames, features=durations)
+    return base.join(events_block).join(uncertainty).join(durations), transitions
