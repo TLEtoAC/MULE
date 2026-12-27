@@ -98,6 +98,31 @@ class FusionTests(unittest.TestCase):
         self.assertEqual(report["graph"]["held_out"]["accounts"], (result.split == "test").sum())
         self.assertEqual(len(predicted), 30)
 
+    def test_core_markov_features_and_frozen_replay(self):
+        import numpy as np
+        from detection.fusion import detect
+        from detection.threshold_study import sample
+        from detection.behaviour import split
+        from detection import semimarkov
+
+        events, y = sample(71, 60, .2, 60)
+        matrices = {}
+        bundle, _, markov, _, _, _ = detect(events, y, epochs=1, matrix_output=matrices)
+        train, _ = split(y)
+        prior = semimarkov.prior(matrices, train)
+        np.testing.assert_allclose(bundle["core"]["duration_prior"], prior)
+        self.assertEqual(markov.filter(regex="_entropy_S").shape[1], 20)
+        self.assertIn("similar_forward", markov)
+        self.assertEqual(matrices["features"].shape[1], 50)
+        for name, extra in (("behaviour", 0), ("flow", 8), ("graph", 24)):
+            columns = bundle["models"][name][0].feature_names_in_
+            self.assertEqual(len(columns), 42 + 7 + 20 + 50 + 3 + extra)
+            self.assertEqual(list(columns[-3:]), list(bundle["models"]["behaviour"][0].feature_names_in_[-3:]))
+        target, _ = sample(72, 30, .2, 30)
+        replay = {}
+        detect(target, bundle=bundle, matrix_output=replay)
+        np.testing.assert_allclose(replay["features"], semimarkov.relative(replay, prior))
+
     def test_holdout_labels_do_not_select_model(self):
         from detection.fusion import fit_candidates
         import pandas as pd

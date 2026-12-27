@@ -84,10 +84,22 @@ def behaviour(events, train=None, limits=None, adaptive=True):
     return pd.concat(tables, axis=1).rename_axis("account_id"), fitted
 
 
-def fit_model(x, y, details=False):
+def fit_model(x, y, details=False, transitions=None):
     estimator = make_pipeline(StandardScaler(), LogisticRegression(C=.2, max_iter=1000))
     cv = StratifiedKFold(min(5, int(y.value_counts().min())), shuffle=True, random_state=42)
-    oof = cross_val_predict(estimator, x, y, cv=cv, method="predict_proba")[:, 1]
+    if transitions is None:
+        oof = cross_val_predict(estimator, x, y, cv=cv, method="predict_proba")[:, 1]
+    else:
+        from detection.stage1 import select_transitions
+
+        # Each validation fold must be unseen when ranking the extra TPM cells.
+        oof = np.empty(len(y))
+        for fit, valid in cv.split(x, y):
+            keys = select_transitions(transitions, y.iloc[fit], maximum=3)
+            fold = x.join(transitions[keys])
+            estimator.fit(fold.iloc[fit], y.iloc[fit])
+            oof[valid] = estimator.predict_proba(fold.iloc[valid])[:, 1]
+        x = x.join(transitions[select_transitions(transitions, y, maximum=3)])
     precision, recall, thresholds = precision_recall_curve(y, oof)
     f2 = 5 * precision * recall / (4 * precision + recall + 1e-12)
     fitted = estimator.fit(x, y), float(thresholds[np.argmax(f2[:-1])])
