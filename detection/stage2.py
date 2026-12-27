@@ -81,3 +81,16 @@ def split_merge(incoming, outgoing):
 
 
 BLOCKS["A2"] = split_merge
+
+
+def windows(incoming, outgoing):
+    horizons = (1/12, .5, 1, 6, 24, 48, 168)
+    total = sum(e.amount for e in incoming)
+    amounts = np.zeros(len(horizons))
+    for _, _, delay, amount in allocate(incoming, outgoing, 168):
+        amounts[np.searchsorted(horizons, delay):] += amount
+    return {f"passed_{round(h*60)}m": value/total if total else 0
+            for h, value in zip(horizons, amounts)}
+
+
+BLOCKS["A3"] = windows

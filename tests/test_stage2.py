@@ -22,3 +22,9 @@ class FlowTests(unittest.TestCase):
         paid = [edge(2, 40, 2), edge(3, 120, 3, dst="d")]
         self.assertEqual(sum(x[-1] for x in stage2.allocate(receipts, paid)), 150)
         self.assertEqual(stage2.split_merge(receipts, paid), dict(split_rate=.5, merge_rate=.5))
+
+    def test_window_boundaries(self):
+        x = stage2.windows([edge(0, 100, 0)], [edge(1, 30, 1), edge(168, 70, 2)])
+        self.assertEqual(x["passed_30m"], 0)
+        self.assertEqual(x["passed_60m"], .3)
+        self.assertEqual(x["passed_10080m"], 1)
