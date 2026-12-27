@@ -94,3 +94,22 @@ def windows(incoming, outgoing):
 
 
 BLOCKS["A3"] = windows
+
+
+def retention(incoming, outgoing):
+    """Use only receipts with 48 hours of subsequent observed account history."""
+    end = max((e.time.value for e in incoming + outgoing), default=0)
+    eligible = {e.event: e.amount for e in incoming
+                if e.amount > 0 and end - e.time.value >= 48*HOUR}
+    remaining = eligible.copy()
+    for receipt, _, _, amount in allocate(incoming, outgoing):
+        if receipt.event in remaining:
+            remaining[receipt.event] -= amount
+    ratios = [max(0, v)/eligible[k] for k, v in remaining.items()]
+    return dict(retained_mean=np.mean(ratios) if ratios else 0,
+                retained_sd=np.std(ratios) if ratios else 0,
+                near_complete=sum(r <= .05 for r in ratios)/max(1, len(ratios)),
+                retention_coverage=len(ratios)/max(1, len(incoming)))
+
+
+BLOCKS["A4"] = retention
