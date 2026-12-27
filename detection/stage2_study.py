@@ -17,11 +17,11 @@ from detection.temporal import TemporalGraph
 from detection.threshold_study import sample
 
 
-def prepare(directory):
+def prepare(directory, seed=8800):
     cases = {k: transactions(directory / f"synthetic_mule_transactions_{v}.csv")
              for k, v in FILES.items()}
     for i in range(6):
-        cases[str(i)] = sample(8800+i, 250, [.02, .1, .2][i % 3], [60, 120][i % 2])
+        cases[str(i)] = sample(seed+i, 250, [.02, .1, .2][i % 3], [60, 120][i % 2])
     graphs = {k: TemporalGraph(e) for k, (e, _) in cases.items()}
     flow = {k: graphs[k].features(y.index) for k, (_, y) in cases.items()}
     features = {}
