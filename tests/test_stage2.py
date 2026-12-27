@@ -40,3 +40,13 @@ class FlowTests(unittest.TestCase):
         self.assertEqual(x["out_amount_top"], .9)
         self.assertEqual(x["out_count_top"], .5)
         self.assertEqual(x["in_count_entropy"], 0)
+
+    def test_timed_triangle(self):
+        from detection.temporal import TemporalGraph
+        def count(last):
+            e = pd.DataFrame(dict(account_id=list("abc"), counterparty=list("bca"),
+                                  amount=[10]*3, direction=["out"]*3,
+                                  timestamp=pd.to_datetime(["2024-01-01", "2024-01-02", last])))
+            return stage2.motifs(TemporalGraph(e), "a")["closed_triangles"]
+        self.assertGreater(count("2024-01-03"), 0)
+        self.assertEqual(count("2024-01-02"), 0)

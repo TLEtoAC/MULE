@@ -40,7 +40,8 @@ def experiment_flows(name, graphs, flow, source, labels):
         return flow
     result = {}
     for k, graph in graphs.items():
-        rows = {a: BLOCKS[name](graph.received[a], graph.sent[a]) for a in flow[k].index}
+        rows = {a: (motifs(graph, a) if name == "A6" else
+                    BLOCKS[name](graph.received[a], graph.sent[a])) for a in flow[k].index}
         values = pd.DataFrame.from_dict(rows, orient="index")
         if name == "A1":
             result[k] = flow[k].assign(**values.to_dict("series"))
@@ -133,3 +134,34 @@ def concentration(incoming, outgoing):
 
 
 BLOCKS["A5"] = concentration
+
+
+def motifs(graph, owner):
+    """Local collection, forwarding and returns plus bounded two/three-hop chains."""
+    from bisect import bisect_right
+
+    incoming, outgoing = graph.received[owner], graph.sent[owner]
+    passes = returns = 0
+    for receipt, out, _, _ in allocate(incoming, outgoing):
+        if receipt.src == out.dst:
+            returns += 1
+        else:
+            passes += 1
+    chains = cycles = 0
+    for path in graph.paths(owner):
+        if path[0].src != owner or len(path) < 2:
+            continue
+        if any(a.time >= b.time for a, b in zip(path, path[1:])):
+            continue
+        chains += 1
+        if len(path) == 2:
+            edges = graph.sent[path[-1].dst]
+            start = bisect_right(edges, path[-1].time, key=lambda e: e.time)
+            for edge in edges[start:start+256]:
+                if edge.time.value - path[0].time.value > 48*HOUR:
+                    break
+                if edge.dst == owner:
+                    cycles += 1
+                    break
+    return dict(two_sided_passes=np.log1p(passes), rapid_returns=np.log1p(returns),
+                timed_chains=np.log1p(chains), closed_triangles=np.log1p(cycles))
