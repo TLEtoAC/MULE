@@ -36,6 +36,9 @@ BLOCKS = {"A1": matching}
 
 
 def experiment_flows(name, graphs, flow, source, labels):
+    if name == "A7":
+        from detection.behaviour import split
+        return peer_features(graphs, flow, source, split(labels[source])[0])
     if name == "baseline":
         return flow
     result = {}
@@ -165,3 +168,32 @@ def motifs(graph, owner):
                     break
     return dict(two_sided_passes=np.log1p(passes), rapid_returns=np.log1p(returns),
                 timed_chains=np.log1p(chains), closed_triangles=np.log1p(cycles))
+
+
+def peer_features(graphs, flow, source, train):
+    """Fit activity groups and reference distributions on source owners only."""
+    from sklearn.cluster import KMeans
+    from sklearn.preprocessing import StandardScaler
+
+    def activity(graph, owner):
+        entries = graph.received[owner] + graph.sent[owner]
+        return [len(entries), len({e.time.date() for e in entries}),
+                sum(e.amount for e in entries), np.median([e.amount for e in entries]),
+                len(graph.received[owner])/max(1, len(entries))]
+
+    profiles = {k: pd.DataFrame([activity(g, a) for a in flow[k].index], index=flow[k].index)
+                for k, g in graphs.items()}
+    x = np.log1p(profiles[source].loc[train])
+    scaler = StandardScaler().fit(x)
+    model = KMeans(n_clusters=min(4, len(x.drop_duplicates())), random_state=42, n_init=10)
+    model.fit(scaler.transform(x))
+    ref = flow[source].loc[train]
+    groups = ref.groupby(model.labels_)
+    means = groups.mean()
+    spread = groups.std().fillna(0).clip(lower=ref.std().fillna(0)*.1, axis=1).replace(0, 1)
+    result = {}
+    for k, table in flow.items():
+        ids = model.predict(scaler.transform(np.log1p(profiles[k])))
+        z = (table - means.loc[ids].to_numpy()) / spread.loc[ids].to_numpy()
+        result[k] = table.join(z.clip(-5, 5).add_prefix("peer_"))
+    return result

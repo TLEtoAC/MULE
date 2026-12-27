@@ -50,3 +50,15 @@ class FlowTests(unittest.TestCase):
             return stage2.motifs(TemporalGraph(e), "a")["closed_triangles"]
         self.assertGreater(count("2024-01-03"), 0)
         self.assertEqual(count("2024-01-02"), 0)
+
+    def test_peer_reference_excludes_holdout(self):
+        from detection.temporal import TemporalGraph
+        from detection.threshold_study import sample
+        e, y = sample(19, 30, .2, 30)
+        graphs = {"s": TemporalGraph(e)}
+        flows = {"s": graphs["s"].features(y.index)}
+        def first():
+            return stage2.peer_features(graphs, flows, "s", y.index[:-1])["s"].iloc[0]
+        before = first()
+        flows["s"].iloc[-1] = 999
+        pd.testing.assert_series_equal(before, first())
