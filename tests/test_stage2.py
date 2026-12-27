@@ -16,3 +16,9 @@ class FlowTests(unittest.TestCase):
         paid = [edge(2, 49, 2), edge(3, 98, 3)]
         self.assertAlmostEqual(stage2.matching(receipts, paid)["amount_similarity"], .98)
         self.assertEqual(stage2.matching(receipts, [edge(0, 100, 2), edge(50, 50, 3)])["paired_fraction"], 0)
+
+    def test_partial_allocation(self):
+        receipts = [edge(0, 100, 0), edge(1, 50, 1, "c")]
+        paid = [edge(2, 40, 2), edge(3, 120, 3, dst="d")]
+        self.assertEqual(sum(x[-1] for x in stage2.allocate(receipts, paid)), 150)
+        self.assertEqual(stage2.split_merge(receipts, paid), dict(split_rate=.5, merge_rate=.5))

@@ -47,3 +47,37 @@ def experiment_flows(name, graphs, flow, source, labels):
         else:
             result[k] = flow[k].join(values)
     return result
+
+
+def allocate(incoming, outgoing, hours=48):
+    """Allocate each amount at most once, allowing partial payments on both sides."""
+    pending = deque()
+    pos = 0
+    for out in outgoing:
+        while pos < len(incoming) and incoming[pos].time < out.time:
+            receipt = incoming[pos]
+            pending.append([receipt, receipt.amount])
+            pos += 1
+        left = out.amount
+        while pending and left > 1e-8:
+            receipt, available = pending[0]
+            delay = (out.time.value - receipt.time.value) / HOUR
+            if delay > hours or available <= 1e-8:
+                pending.popleft()
+                continue
+            amount = min(left, available)
+            yield receipt, out, delay, amount
+            pending[0][1] -= amount
+            left -= amount
+
+
+def split_merge(incoming, outgoing):
+    recipients, sources = {}, {}
+    for receipt, out, _, _ in allocate(incoming, outgoing):
+        recipients.setdefault(receipt.event, set()).add(out.dst)
+        sources.setdefault(out.event, set()).add(receipt.src)
+    return dict(split_rate=sum(len(v)>1 for v in recipients.values()) / max(1, len(incoming)),
+                merge_rate=sum(len(v)>1 for v in sources.values()) / max(1, len(outgoing)))
+
+
+BLOCKS["A2"] = split_merge
