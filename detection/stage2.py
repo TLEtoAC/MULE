@@ -1,0 +1,49 @@
+"""Stage 2 research features. All transfer matches are observational proxies."""
+from collections import deque
+
+import numpy as np
+import pandas as pd
+
+HOUR = 3600 * 10**9
+
+
+def matching(incoming, outgoing):
+    """Greedy one-to-one matching within 48 hours, most recent breaks ties."""
+    pending = []
+    pos = 0
+    delays, ratios = [], []
+    for out in outgoing:
+        while pos < len(incoming) and incoming[pos].time < out.time:
+            pending.append(incoming[pos])
+            pos += 1
+        pending = [p for p in pending if out.time.value - p.time.value <= 48*HOUR]
+        if not pending:
+            continue
+        def score(p):
+            ratio = min(p.amount, out.amount) / max(p.amount, out.amount, .01)
+            delay = (out.time.value - p.time.value) / HOUR
+            return ratio - .1 * delay / 48, -delay
+        best = max(pending, key=score)
+        pending.remove(best)
+        delays.append((out.time.value - best.time.value) / HOUR)
+        ratios.append(min(best.amount, out.amount) / max(best.amount, out.amount, .01))
+    return dict(paired_fraction=len(delays)/max(len(incoming), 1),
+                median_delay=np.median(delays) if delays else 0,
+                amount_similarity=np.mean(ratios) if ratios else 0)
+
+
+BLOCKS = {"A1": matching}
+
+
+def experiment_flows(name, graphs, flow, source, labels):
+    if name == "baseline":
+        return flow
+    result = {}
+    for k, graph in graphs.items():
+        rows = {a: BLOCKS[name](graph.received[a], graph.sent[a]) for a in flow[k].index}
+        values = pd.DataFrame.from_dict(rows, orient="index")
+        if name == "A1":
+            result[k] = flow[k].assign(**values.to_dict("series"))
+        else:
+            result[k] = flow[k].join(values)
+    return result
