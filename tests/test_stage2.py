@@ -34,3 +34,9 @@ class FlowTests(unittest.TestCase):
         self.assertAlmostEqual(x["retained_mean"], .02)
         self.assertEqual(x["near_complete"], 1)
         self.assertEqual(x["retention_coverage"], .5)
+
+    def test_counterparty_concentration(self):
+        x = stage2.concentration([], [edge(1, 90, 1), edge(2, 10, 2, dst="c")])
+        self.assertEqual(x["out_amount_top"], .9)
+        self.assertEqual(x["out_count_top"], .5)
+        self.assertEqual(x["in_count_entropy"], 0)

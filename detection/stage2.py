@@ -113,3 +113,23 @@ def retention(incoming, outgoing):
 
 
 BLOCKS["A4"] = retention
+
+
+def concentration(incoming, outgoing):
+    result = {}
+    for direction, entries, attr in (("in", incoming, "src"), ("out", outgoing, "dst")):
+        partners = {}
+        for edge in entries:
+            pair = partners.setdefault(getattr(edge, attr), [0, 0.])
+            pair[0] += 1
+            pair[1] += edge.amount
+        for i, kind in enumerate(("count", "amount")):
+            weights = np.array([pair[i] for pair in partners.values() if pair[i] > 0])
+            p = weights/weights.sum() if weights.size else weights
+            result[f"{direction}_{kind}_entropy"] = -np.dot(p, np.log(p))
+            result[f"{direction}_{kind}_top"] = p.max(initial=0)
+        result[f"{direction}_repeat"] = (len(entries)-len(partners))/max(len(entries), 1)
+    return result
+
+
+BLOCKS["A5"] = concentration
