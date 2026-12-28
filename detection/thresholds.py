@@ -92,3 +92,19 @@ def choose(snapshot, method, details=None):
         if np.isfinite(t) and u < t <= 1:
             return float(t), None
     return fixed, "insufficient or unstable tail"
+
+
+# Model A only. Standard Otsu remains available for research and legacy bundles.
+MODEL_A_LOWER = 0.485
+MODEL_A_UPPER = 0.655
+
+
+def bounded_otsu(scores, lower=MODEL_A_LOWER, upper=MODEL_A_UPPER):
+    """Retain Model A's small/constant batch fallback and constrain other cutoffs."""
+    if not 0 <= lower <= 0.5 <= upper <= 1:
+        raise ValueError("Bounds must contain the 0.5 fallback and lie in [0, 1]")
+    scores = np.asarray(scores, dtype=float)
+    if scores.ndim != 1 or not len(scores) or not np.isfinite(scores).all():
+        raise ValueError("Expected a nonempty vector of finite scores")
+    cutoff, _ = choose(dict(scores=scores, original=0.5), "otsu")
+    return float(np.clip(cutoff, lower, upper))

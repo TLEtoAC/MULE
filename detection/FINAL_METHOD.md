@@ -2,12 +2,18 @@
 
 ## Frozen baseline
 
-The frozen routing policy uses the original ensemble (80% ExtraTrees, 20% five-neighbour voting with an Otsu cutoff) and Experiment 32 (`32_vote75`). Batches below 30 owners use the source classifier. The [README](../README.md#automatic-routing-for-frozen-prediction) describes routing and export. The later refinements remain research comparisons. All benchmarks use synthetic data.
+The frozen routing policy uses the original ensemble (80% ExtraTrees, 20% five-neighbour voting with a bounded Otsu cutoff) and Experiment 32 (`32_vote75`). Batches below 30 owners use the source classifier. The [README](../README.md#automatic-routing-for-frozen-prediction) describes routing and export. The later refinements remain research comparisons. All benchmarks use synthetic data.
 
 The local reference export used Python 3.12.7, numpy 1.26.2, pandas 2.1.4, scipy 1.13.1, scikit-learn 1.8.0, torch 2.10.0, joblib 1.4.2. The input and model are local artifacts excluded from Git. The following SHA-256 digests identify the exact files used for verification. Rebuilds can differ at the byte level.
 
 - `uploads/synthetic_mule_transactions_d2.csv` — `f3bb3aaf281b459cb997b2c2eec02dc659a3ab754c72fad467b2f3989f09287c`
 - `results/routed.joblib` — `846f7de3d94f84c9b987f22de4002687d6a73de4a31baef8a1d1695112c70ef4`
+
+## Bounded Otsu for Model A
+
+Model A computes Otsu on the unlabelled batch and clips the cutoff to [0.485, 0.655]. With negligible score variation it uses 0.5. The router still sends batches below 30 owners to the source classifier. Existing bundles need no retraining. Only Model A decisions outside the bounds can change. Experiment 32 keeps its fixed threshold.
+
+Run `python -m detection.bounded_otsu` and then `python -m detection.otsu_calibration` with the three original uploads and the installed D2 bundle. The first command reconstructs the standard and manual controls. The second tests 7,474 bound pairs on 18 calibration batches, preserving the six original cutoffs. It minimizes errors, breaking ties by fewer misses and then wider bounds. The 30 separate test batches each contain 200 synthetic owners. The results in `otsu_prevalence_results.csv` apply to this generator family. The original mixed decisions are checked separately in `otsu_original_replay.csv`.
 
 ## From statements to review
 

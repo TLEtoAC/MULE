@@ -46,13 +46,16 @@ class RoutingTests(unittest.TestCase):
         a, b = source.rename(columns={"amount": "extra"}), target.rename(columns={"amount": "extra"})
         with threadpool_limits(1):
             state = fit_original(train, labels, source, a)
-            scores, _ = predict_original(state, test, target, b)
+            scores, cutoff = predict_original(state, test, target, b)
             history, query = augment(train, labels, {"t": test})
             predictions = vote_refinements(
                 source.join(a).join(history), labels, {"t": target.join(b).join(query["t"])}
             )
             ref = next(p["t"] for name, p in predictions if name == "vote_k5_leaf1_w20")
         np.testing.assert_allclose(scores, ref)
+        from detection.thresholds import choose
+        raw, _ = choose(dict(scores=ref, original=.5), "otsu")
+        self.assertEqual(cutoff, np.clip(raw, .485, .655))
 
 
 ROOT = Path(__file__).resolve().parents[1]

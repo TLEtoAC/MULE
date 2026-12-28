@@ -15,7 +15,7 @@ from threadpoolctl import threadpool_limits
 from detection import search_features, specialist
 from detection.evaluation import transactions
 from detection.stage1 import select_transitions
-from detection.thresholds import choose
+from detection.thresholds import bounded_otsu
 
 
 def signature(events):
@@ -71,8 +71,7 @@ def predict_original(state, events, graph, transitions):
     forest = model.predict_proba(frame[model.feature_names_in_])[:, 1]
     local = state["neighbours"].predict_proba(np.clip(state["scaler"].transform(history), -3, 3))[:, 1]
     scores = (20 * local + 80 * forest) / 100
-    cutoff, _ = choose(dict(scores=scores, original=0.5), "otsu")
-    return scores, cutoff
+    return scores, bounded_otsu(scores)
 
 
 def build(source, expert):
