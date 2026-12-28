@@ -56,8 +56,15 @@ def tune_target(labels, raw, original):
 
 def detect(events, labels=None, bundle=None, epochs=30, adaptive=False, retune=False, snapshot=None, method="fixed",
            stage1_phase=None, cluster_method="blend", feature_phase=4,
-           duration_variant=None, observation_end=None, matrix_output=None, entropy_variant=None):
+           duration_variant=None, observation_end=None, matrix_output=None, entropy_variant=None, build_router=False, routing="auto"):
     training = bundle is None
+    if build_router and (not training or adaptive or stage1_phase is not None):
+        raise ValueError("A router requires standard source training")
+    if routing not in ("auto", "legacy"):
+        raise ValueError("Unknown routing policy")
+    routed = not training and "router" in bundle and routing == "auto"
+    if routed and (retune or method != "fixed"):
+        raise ValueError("Automatic routing uses frozen expert thresholds. Select legacy for overrides")
     if method != "fixed" and (training or retune):
         raise ValueError("Dynamic cutoffs require frozen prediction without retuning")
     if training and retune:
@@ -149,6 +156,10 @@ def detect(events, labels=None, bundle=None, epochs=30, adaptive=False, retune=F
         if training:
             choice, models, report = fit_candidates(tables, labels.loc[train], labels.loc[test], transitions)
             bundle = dict(limits=limits, encoder=state, choice=choice, models=models)
+            if build_router:
+                from detection.routing import fit_original
+                bundle["router"] = dict(original=fit_original(events,labels.loc[train],
+                                                               tables["graph"],transitions))
             if core is not None:
                 bundle["core"] = core
         choice = bundle["choice"]
@@ -158,6 +169,21 @@ def detect(events, labels=None, bundle=None, epochs=30, adaptive=False, retune=F
             base = base.join(transitions)[bundle["models"]["behaviour"][0].feature_names_in_]
             x = x.join(transitions)[model.feature_names_in_]
         p = model.predict_proba(x)[:, 1]
+    expert = None
+    if routed:
+        from detection.routing import route, predict_original
+        from detection import specialist
+        router = bundle["router"]
+        name, reason = route(events, router["specialist"]["bounds"])
+        if name != "legacy":
+            expert = name
+            calibration = None
+            if name == "experiment_32":
+                p = specialist.predict(router["specialist"], events).loc[x.index].to_numpy()
+                cutoff = specialist.CUTOFF
+            else:
+                p, cutoff = predict_original(router["original"], events, tables["graph"], transitions)
+        report["routing"] = dict(route=name,reason=reason,cutoff=float(cutoff))
     if method != "fixed" and snapshot is None:
         snapshot = {}
     if snapshot is not None:
@@ -187,12 +213,15 @@ def detect(events, labels=None, bundle=None, epochs=30, adaptive=False, retune=F
     markov["predicted_mule"] = markov.mule_probability >= t
     markov["markov_f2_threshold"] = t
     verdict = pd.DataFrame(dict(markov_pred=markov.predicted_mule, bglr_pred=p >= cutoff,
-                                risk_score=score, threshold=threshold, model=choice), index=x.index)
+                                risk_score=score, threshold=threshold, model=expert or choice), index=x.index)
     verdict["review_rank"] = verdict.risk_score.rank(method="min", ascending=False).astype(int)
     verdict["split"] = np.where(x.index.isin(test), "test", "train") if training else "predict"
     if retune:
         verdict["split"] = np.where(x.index.isin(tune), "tune", "test")
-    if ":" in choice:
+    if expert:
+        # Legacy contributions do not explain a routed verdict.
+        verdict["routing_reason"] = report["routing"]["reason"]
+    elif ":" in choice:
         # Tree importance is global, never present it as a local explanation.
         top = np.argsort(-np.asarray(model.feature_importances_))[:3]
         for i, column in enumerate(top, 1):

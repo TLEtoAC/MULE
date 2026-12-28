@@ -122,6 +122,7 @@ def initial_job(input_csv):
 def run_pipeline_thread(job_id, input_csv):
     try:
         command = [sys.executable, 'run_pipeline_all.py', '--input', input_csv, '--output', os.path.dirname(os.path.dirname(input_csv))]
+        command.extend(["--routing", os.getenv("MULE_ROUTING", "auto")])
         if os.getenv("MULE_MODEL"):
             command.extend(["--model", os.environ["MULE_MODEL"], "--profile",
                             "--threshold", os.getenv("MULE_THRESHOLD", "fixed")])

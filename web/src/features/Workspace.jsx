@@ -61,6 +61,7 @@ export default function Workspace({ run, review }) {
       }).then(setData).catch(e => { if (!controller.signal.aborted) setError(e.message); });
     return () => controller.abort();
   }, [run]);
+  const routing = data?.report.evaluation.routing;
   const metrics = data?.report.evaluation[data.report.selected]?.held_out;
   return <div className="mx-auto max-w-6xl px-5 pt-32 pb-24 space-y-7">
     <p className="text-[#6FFAFF] tracking-widest uppercase text-xs">Transaction intelligence</p>
@@ -80,6 +81,7 @@ export default function Workspace({ run, review }) {
         <p className="text-sm text-gray-400">Volume uses statement units and counts matched opposite entries once. Review totals use each owner’s statement entries.</p>
         <section className={panel}>
           <h2 className="text-lg">Account detection · {data.report.selected}</h2>
+          {routing && <p className="mt-2 text-gray-400">{routing.reason} · Alert cutoff {percent(routing.cutoff)}</p>}
           {metrics ? <><p className="mt-2 text-gray-400">Held-out evaluation on {metrics.accounts} accounts</p>
             <div className="flex flex-wrap gap-6 mt-4">
               {['accuracy','precision','recall','f2'].map(k => <span key={k} className="capitalize">{k} <b className="text-[#6FFAFF]">{percent(metrics[k])}</b></span>)}

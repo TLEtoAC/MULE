@@ -17,10 +17,15 @@ from detection.cluster_calibration import METHODS as CALIBRATIONS
 
 def run(path, output, model=None, epochs=30, adaptive=False, retune=False, profile=False, method="fixed",
         stage1_phase=None, cluster_method="blend", feature_phase=4,
-        duration_variant=None, observation_end=None, entropy_variant=None):
+        duration_variant=None, observation_end=None, entropy_variant=None, routing="auto"):
     if retune and model and Path(model).resolve() == (output / "results/adapted.joblib").resolve():
         raise ValueError("Use a separate output directory to preserve the source model")
     events, labels = transactions(path)
+    if not model and labels is None and not adaptive and stage1_phase is None:
+        # Never discover a pickle relative to an upload or user-selected output.
+        installed = Path(__file__).resolve().parent / "results" / "routed.joblib"
+        if installed.is_file():
+            model = installed
     bundle = joblib.load(model) if model else None
     snapshot = {} if profile else None
     matrices = {}
@@ -29,7 +34,7 @@ def run(path, output, model=None, epochs=30, adaptive=False, retune=False, profi
         snapshot=snapshot, method=method, stage1_phase=stage1_phase,
         cluster_method=cluster_method, feature_phase=feature_phase,
         duration_variant=duration_variant, observation_end=observation_end, matrix_output=matrices,
-        entropy_variant=entropy_variant)
+        entropy_variant=entropy_variant, routing=routing)
     paths, summary, clusters, confirmed = review_tables(graph, z, verdict)
     markov["label"] = np.where(verdict.bglr_pred, "mule", "normal")
     markov["risk_score"] = verdict.risk_score
@@ -57,7 +62,7 @@ def run(path, output, model=None, epochs=30, adaptive=False, retune=False, profi
         joblib.dump(fitted, results / "adapted.joblib")
     elif not model:
         joblib.dump(fitted, results / "detector.joblib")
-    metadata = dict(selected=fitted["choice"], evaluation=report,
+    metadata = dict(selected=verdict.model.iloc[0], evaluation=report,
                     mode="retune" if retune else "predict" if model else "train")
     if fitted.get("settings", {}).get("entropy_variant"):
         metadata["entropy_variant"] = fitted["settings"]["entropy_variant"]
@@ -78,6 +83,8 @@ if __name__ == "__main__":
     parser.add_argument("--input", required=True, type=Path)
     parser.add_argument("--output", type=Path, default=Path(__file__).resolve().parent)
     parser.add_argument("--model", type=Path, help="Trusted bundle for prediction or explicit cutoff adjustment")
+    parser.add_argument("--routing", choices=("auto","legacy"), default="auto",
+                        help="Select frozen experts automatically or keep the source classifier")
     parser.add_argument("--adaptive", action="store_true", help="Use peer and rolling baselines during training")
     parser.add_argument("--retune", action="store_true", help="Tune frozen cutoff on labelled target accounts")
     parser.add_argument("--profile", action="store_true", help="Write label-free population summaries")
@@ -119,4 +126,4 @@ if __name__ == "__main__":
         stage1_phase=args.stage1_phase, cluster_method=args.cluster_method or "blend",
         feature_phase=4 if args.feature_phase is None else args.feature_phase,
         duration_variant=args.duration_variant, observation_end=args.observation_end,
-        entropy_variant=args.entropy_variant)
+        entropy_variant=args.entropy_variant, routing=args.routing)

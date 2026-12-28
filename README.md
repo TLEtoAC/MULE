@@ -104,6 +104,21 @@ export MULE_MODEL="$PWD/demo/train/results/detector.joblib"
 python backend/server.py
 ```
 
+### Automatic routing for frozen prediction
+
+The [frozen methodology](detection/FINAL_METHOD.md) records the selected models, reference environment and evaluation. Supply the labelled synthetic D2 CSV locally for the example below. Build a trusted local bundle once per installation. The D2 example trains the original ensemble on its stratified source split and trains Experiment 32 on separate synthetic populations. Training is offline. The builder refuses to overwrite existing files.
+
+```bash
+python -m detection.routing --source uploads/synthetic_mule_transactions_d2.csv --output results/routed.joblib
+python run_pipeline_all.py --input new.csv --output demo/routed
+```
+
+Both the CLI and API discover this file for unlabelled inputs. Labelled inputs retain training mode unless you supply a model. To route labelled uploads without fitting on them, use `--model results/routed.joblib` or set `MULE_MODEL="$PWD/results/routed.joblib"` for the API. Explicit model paths take precedence. Old bundles retain their original classifier. Only install locally trusted joblib files. The generated bundle is ignored by Git.
+
+The router chooses once per statement batch. It compares distinct counterparties per owner across the batch, median partner count, median transaction count and the share of entries with another statement owner as counterparty against specialist training ranges. The tolerances are heuristic. In-range batches use Experiment 32 with its frozen 0.233453 cutoff. Other batches use 80% ExtraTrees and 20% nearest neighbours with Otsu thresholding. Batches with fewer than 30 owners use the source classifier. These rules have been checked on synthetic populations only.
+
+Use `--routing legacy` or `MULE_ROUTING=legacy` to bypass the router. Retuning and alternate thresholds on a routed bundle require this override. The workspace, metrics report and account verdicts identify the selected model. Markov predictions remain diagnostic. Final scores are review signals, and the legacy feature contributions are omitted for ensemble decisions.
+
 ## How the detector works
 
 ```mermaid
