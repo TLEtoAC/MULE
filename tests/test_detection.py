@@ -24,6 +24,45 @@ class InputTests(unittest.TestCase):
             "account_id,counterparty,direction,amount,timestamp\nA,B,out,1,2024-01-01\n"))
         self.assertIsNone(labels)
 
+    def test_mixed_bank_headers_and_directions(self):
+        from detection.evaluation import account_transactions
+        from detection.temporal import transfers
+        import pandas as pd
+
+        source = ('x,"Memo, free text",z, RECEIEVER ,Amount,TIMESTAMP,Sender,Direction,LABEL\n'
+                  'a,"test, extra",c,002,9,2024-01-02,001, DeBit ,mule\n'
+                  'd,unused,f,003,10,2024-01-01,001,CREDIT,mule\n')
+        expected, labels = transactions(StringIO(
+            self.header + "001,002,out,9,2024-01-02,1\n001,003,in,10,2024-01-01,1\n"))
+        events, actual = transactions(StringIO(source))
+        pd.testing.assert_frame_equal(events, expected)
+        pd.testing.assert_series_equal(actual, labels)
+        ledger = account_transactions(StringIO(source), "001")
+        pd.testing.assert_frame_equal(ledger[events.columns], events)
+        self.assertEqual([(t.src, t.dst) for t in transfers(ledger)], [("003", "001"), ("001", "002")])
+
+    def test_timestamp_with_fixed_offset(self):
+        from detection.evaluation import account_transactions
+        from detection.temporal import transfers
+
+        stamp = "2026-07-01 01:49:03+05:30"
+        csv = self.header + f"001,B,Credit,10,{stamp},1\nB,001,Debit,10,{stamp},0\n"
+        events, _ = transactions(StringIO(csv))
+        ledger = account_transactions(StringIO(csv), "001")
+        for table in (events, ledger):
+            payments = transfers(table)
+            self.assertEqual(len(payments), 1)
+            self.assertEqual(str(payments[0].time), stamp)
+
+    def test_missing_or_ambiguous_columns_and_unknown_direction(self):
+        for header, row, error in [
+            ("sender,receiver,memo,amount,timestamp", "a,b,out,5,2024-01-01", "Missing CSV columns"),
+            ("sender,receiver,counterparty,direction,amount,timestamp", "a,b,c,in,5,2024-01-01", "Multiple CSV"),
+            ("sender,receiver,direction,amount,timestamp", "a,b,other,5,2024-01-01", "Direction must"),
+        ]:
+            with self.subTest(header=header), self.assertRaisesRegex(ValueError, error):
+                transactions(StringIO(header + "\n" + row + "\n"))
+
     def test_f2_weights_misses(self):
         result = metrics([0, 1, 1], [.1, .2, .8], [0, 0, 1])
         self.assertAlmostEqual(result["f2"], 5 / 9)

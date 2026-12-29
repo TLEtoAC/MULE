@@ -106,26 +106,29 @@ function parseCSVLine(line: string): string[] {
     return result;
 }
 
-/**
- * Validate that CSV has required columns
- */
-export function validateCSVColumns(
-    content: string,
-    requiredColumns: string[]
-): { valid: boolean; missing: string[] } {
-    const lines = content.split('\n').filter(line => line.trim());
+// Match whole headers only. Extra fields such as "sender_branch" are ignored.
+const aliases = new Map([
+    ['account_id', 'sender'],
+    ['counterparty', 'receiver'],
+    ['counterparty_id', 'receiver'],
+    ['receiever', 'receiver'],
+]);
 
-    if (lines.length === 0) {
-        return { valid: false, missing: requiredColumns };
+export function detectColumns(header: string) {
+    const required = ['sender', 'receiver', 'direction', 'amount', 'timestamp'];
+    const matches = new Map<string, string>();
+    const errors: string[] = [];
+    const headers = parseCSVLine(header);
+    for (const name of headers) {
+        const key = name.trim().toLowerCase().replace(/[\s-]+/g, '_');
+        const field = aliases.get(key) ?? key;
+        if (!required.includes(field) && field !== 'label') continue;
+        if (matches.has(field)) {
+            errors.push(`Multiple columns match ${field}. Keep just one of them.`);
+        }
+        matches.set(field, name);
     }
-
-    const headers = parseCSVLine(lines[0]).map(h => h.toLowerCase());
-    const missing = requiredColumns.filter(
-        col => !headers.includes(col.toLowerCase())
-    );
-
-    return {
-        valid: missing.length === 0,
-        missing
-    };
+    const missing = required.filter(field => !matches.has(field));
+    if (missing.length) errors.push(`Missing required columns: ${missing.join(', ')}.`);
+    return { errors, selected: [...matches.values()], ignored: headers.length - matches.size };
 }

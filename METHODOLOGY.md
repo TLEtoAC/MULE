@@ -93,12 +93,12 @@ A101,P04,out,24000,2026-01-15 10:45:00
 |---|---|---|
 | `account_id` | Owner of the statement entry | Treated as text so leading zeroes survive |
 | `counterparty` | Person or account on the other side | May appear only as an external party |
-| `direction` | Movement relative to the owner | `in` means the owner received money. `out` means the owner sent it |
+| `direction` | Movement relative to the owner | `in` or `credit` means the owner received money. `out` or `debit` means the owner sent it |
 | `amount` | Size of the payment | Use finite, nonnegative numbers without currency symbols or thousands separators |
 | `timestamp` | When the payment occurred | Use consistent dates, times and time zones |
 | `label` | Optional known classification for training or evaluation | Use `1` or `mule` for positives and `0` or `normal` for negatives. Keep it consistent for each owner |
 
-The parser also accepts `sender` for the owner and `receiver` or `counterparty_id` for the other party. These are column aliases. Direction still determines the actual sender. If a source file always uses “sender” to mean the payer, convert it to statement-owner format first.
+The parser selects fields by header in any order, ignoring unrelated columns. It also accepts `sender` for the owner and `receiver`, `receiever` or `counterparty_id` for the other party. These are column aliases. Direction still determines the actual sender. If a source file always uses “sender” to mean the payer, convert it to statement-owner format first.
 
 Use a common currency or convert amounts before upload. The five input fields have no currency conversion information. Missing required fields, ambiguous aliases, invalid values or conflicting labels can stop processing.
 

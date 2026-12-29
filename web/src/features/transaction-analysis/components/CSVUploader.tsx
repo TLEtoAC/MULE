@@ -150,6 +150,12 @@ export default function CSVUploader({ onFileUpload, isProcessing }: CSVUploaderP
                             </div>
                         )}
 
+                        {validation?.valid && validation.columns && (
+                            <p className="text-sm text-gray-300 mb-4 break-words">
+                                Detected {validation.columns.selected.join(', ')}
+                                {validation.columns.ignored > 0 && ` · Ignoring ${validation.columns.ignored} extra columns`}
+                            </p>
+                        )}
                         {overLimit && <p role="alert" className="text-red-400">File exceeds the server limit of {limit / 1024 ** 2} MiB.</p>}
                         {validation?.valid && !overLimit && (
                             <button
@@ -166,7 +172,8 @@ export default function CSVUploader({ onFileUpload, isProcessing }: CSVUploaderP
             </motion.div>
 
             <div className="mt-4 text-center text-sm text-gray-500">
-                <p>Required columns: sender, receiver, direction (in/out), amount, timestamp</p>
+                <p>Include sender, receiver, direction, amount and timestamp in any order. Extra columns are ignored.</p>
+                <p>Credit or in means money received. Debit or out means money sent.</p>
                 {limit && <p>Maximum CSV size · {limit / 1024 ** 2} MiB</p>}
             </div>
         </div>

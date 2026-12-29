@@ -132,16 +132,17 @@ Apache ECharts renders the portfolio, payment and evaluation charts. Framer Moti
 
 ## Prepare your own CSV
 
-Use one row per statement entry. The example shows the web uploader's headers.
+Use one row per statement entry. The uploader and CLI select fields by header in any order. They ignore unrelated columns, such as `branch` below. Header matching ignores case and surrounding whitespace. The uploader previews the selected columns before you submit.
 
 ```csv
-sender,receiver,direction,amount,timestamp,label
-A001,B012,in,10000.00,2026-01-10 10:00:00,1
-A001,C034,out,9800.00,2026-01-10 10:15:00,1
+branch,sender,receiver,amount,timestamp,direction,label
+North,A001,B012,10000.00,2026-01-10 10:00:00,Credit,1
+North,A001,C034,9800.00,2026-01-10 10:15:00,Debit,1
 ```
 
-- **sender** always identifies the statement owner. **receiver** identifies the counterparty. In the first row B012 pays A001. In the second A001 pays C034. The CLI and web uploader also accept `account_id` and `counterparty` as the two headers.
-- **direction** is `in` or `out` from the owner's perspective. Use finite nonnegative amounts, consistent currency units and a common time convention.
+- **sender** always identifies the statement owner. **receiver** identifies the counterparty. In the first row B012 pays A001. In the second A001 pays C034. You can use `account_id` for the owner and `counterparty`, `counterparty_id` or `receiever` for the other party. Supply one header per field.
+- **direction** is required. Use `credit` or `in` for money received by the owner and `debit` or `out` for money sent. Capitalization and surrounding spaces are ignored. Use finite nonnegative amounts, consistent currency units and a common time convention.
+- **timestamp** accepts values such as `2026-07-01 01:49:03+05:30`. Use a consistent UTC offset throughout the CSV, or use local timestamps without offsets throughout.
 - **label** is optional. Use one consistent value per owner, `0` or `normal` for normal and `1` or `mule` for mule. Only explicit training requires at least five owners per class. The two rows above show the format only.
 - For unlabelled data, omit the label column and supply a trusted trained model. Only load joblib files from a trusted source.
 

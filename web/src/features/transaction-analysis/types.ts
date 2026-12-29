@@ -150,6 +150,7 @@ export interface ParsedData {
 
 // File validation types
 export interface FileValidationResult {
+    columns?: { selected: string[]; ignored: number };
     valid: boolean;
     errors: string[];
     warnings: string[];
