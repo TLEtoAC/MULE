@@ -1,7 +1,8 @@
 // CSV file uploader component with drag-and-drop support
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { Upload, FileText, AlertCircle } from 'lucide-react';
 import { motion } from 'framer-motion';
+import { uploadLimit } from '../utils/api-client';
 import { validateFile } from '../utils/file-validator';
 import type { FileValidationResult } from '../types';
 
@@ -16,6 +17,18 @@ export default function CSVUploader({ onFileUpload, isProcessing }: CSVUploaderP
     const [validation, setValidation] = useState<FileValidationResult | null>(null);
     const [uploading, setUploading] = useState(false);
     const fileInputRef = useRef<HTMLInputElement>(null);
+
+    const [limit, setLimit] = useState<number | null>(null);
+    const overLimit = selectedFile && limit && selectedFile.size > limit;
+    const selection = useRef(0);
+
+    useEffect(() => {
+        const controller = new AbortController();
+        uploadLimit(controller.signal).then(setLimit).catch(() => {
+            // The server still enforces its limit if the health check is unavailable.
+        });
+        return () => controller.abort();
+    }, []);
 
     const handleDrag = (e: React.DragEvent) => {
         e.preventDefault();
@@ -38,9 +51,11 @@ export default function CSVUploader({ onFileUpload, isProcessing }: CSVUploaderP
     };
 
     const handleFileSelect = async (file: File) => {
+        const current = ++selection.current;
+        setValidation(null);
         setSelectedFile(file);
         const result = await validateFile(file);
-        setValidation(result);
+        if (current === selection.current) setValidation(result);
     };
 
     const handleInputChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -50,7 +65,7 @@ export default function CSVUploader({ onFileUpload, isProcessing }: CSVUploaderP
     };
 
     const handleUpload = async () => {
-        if (!selectedFile || !validation?.valid) return;
+        if (!selectedFile || overLimit || !validation?.valid) return;
 
         setUploading(true);
         try {
@@ -120,7 +135,7 @@ export default function CSVUploader({ onFileUpload, isProcessing }: CSVUploaderP
                             <FileText className="w-5 h-5 text-[#6FFAFF]" />
                             <span className="text-white">{selectedFile.name}</span>
                             <span className="text-gray-400 text-sm">
-                                ({(selectedFile.size / 1024).toFixed(2)} KB)
+                                ({(selectedFile.size / 1024 ** 2).toFixed(2)} MiB)
                             </span>
                         </div>
 
@@ -135,7 +150,8 @@ export default function CSVUploader({ onFileUpload, isProcessing }: CSVUploaderP
                             </div>
                         )}
 
-                        {validation?.valid && (
+                        {overLimit && <p role="alert" className="text-red-400">File exceeds the server limit of {limit / 1024 ** 2} MiB.</p>}
+                        {validation?.valid && !overLimit && (
                             <button
                                 onClick={handleUpload}
                                 disabled={uploading}
@@ -151,7 +167,7 @@ export default function CSVUploader({ onFileUpload, isProcessing }: CSVUploaderP
 
             <div className="mt-4 text-center text-sm text-gray-500">
                 <p>Required columns: sender, receiver, direction (in/out), amount, timestamp</p>
-                <p>Maximum file size: 50MB</p>
+                {limit && <p>Maximum CSV size · {limit / 1024 ** 2} MiB</p>}
             </div>
         </div>
     );

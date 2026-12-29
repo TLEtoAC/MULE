@@ -12,10 +12,13 @@ import type {
 
 const API_BASE_URL = 'http://localhost:5001';
 
-/**
- * Upload CSV file and get pipeline results
- * Since pipeline is pre-run, this returns existing results
- */
+export async function uploadLimit(signal: AbortSignal): Promise<number | null> {
+    const response = await fetch(API_BASE_URL + '/health', { signal, cache: 'no-store' });
+    if (!response.ok) return null;
+    const { maxUploadBytes } = await response.json();
+    return Number.isSafeInteger(maxUploadBytes) && maxUploadBytes > 0 ? maxUploadBytes : null;
+}
+
 export async function uploadFile(file: File): Promise<PipelineExecuteResponse> {
     try {
         // Validate file

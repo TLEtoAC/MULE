@@ -101,6 +101,12 @@ npm --prefix web run dev -- --host localhost --port 5173 --strictPort
 
 Stop both processes with **Ctrl+C** in their respective terminals. To restart, repeat step 4. Uploads and results remain under `uploads/<job-id>/`. Restarting Flask clears active job references, so upload the CSV again. Review status stays in the browser tab.
 
+### Large CSV uploads
+
+The default maximum is **500 MiB per CSV** (524,288,000 bytes). The upload page reads the limit from the API. To change it, set `MULE_MAX_UPLOAD_MB` to a positive whole number in Terminal 1 before starting Flask. Restart Flask and refresh the uploader after changing it. If using a reverse proxy, allow at least 501 MiB per request at the default setting to accommodate multipart headers.
+
+The browser checks the first 64 KiB, so keep the header within that prefix. Flask spools large requests to temporary storage before saving them. Allow disk space for both copies and the results. Scoring still builds one in-memory transaction graph for the complete batch. A 500 MiB file can require several times that much RAM, depending on the number of rows and accounts. Removing unused columns can reduce upload size. Splitting a statement into separate uploads can change routing and hide cross-file transfers.
+
 ### Startup checks
 
 | Symptom | What to check |

@@ -2,7 +2,6 @@
 import { validateCSVColumns } from './csv-parser';
 import type { FileValidationResult } from '../types';
 
-const MAX_FILE_SIZE = 50 * 1024 * 1024; // 50MB
 const REQUIRED_COLUMNS = ['sender', 'receiver', 'direction', 'amount', 'timestamp'];
 
 /**
@@ -17,21 +16,17 @@ export async function validateFile(file: File): Promise<FileValidationResult> {
         errors.push('Invalid file type. Please upload a CSV file.');
     }
 
-    // Check file size
-    if (file.size > MAX_FILE_SIZE) {
-        errors.push(
-            `File too large (${(file.size / 1024 / 1024).toFixed(2)}MB). Maximum size: 50MB`
-        );
-    }
-
     // If basic validation fails, return early
     if (errors.length > 0) {
         return { valid: false, errors, warnings };
     }
 
-    // Read file content to validate columns
+    // Keep preflight memory bounded. The server validates every transaction.
     try {
-        const content = await readFileContent(file);
+        const content = await file.slice(0, 64 * 1024).text();
+        if (!content.includes('\n') && file.size > 64 * 1024) {
+            return { valid: false, errors: ['CSV header exceeds 64 KiB.'], warnings };
+        }
         const header = content.split('\n', 1)[0].replace(/\baccount_id\b/g, 'sender')
             .replace(/\b(counterparty_id|counterparty)\b/g, 'receiver');
         const columnValidation = validateCSVColumns(header, REQUIRED_COLUMNS);
@@ -43,9 +38,7 @@ export async function validateFile(file: File): Promise<FileValidationResult> {
             );
         }
 
-        // Check if file is empty
-        const lines = content.split('\n').filter(line => line.trim());
-        if (lines.length <= 1) {
+        if (file.size <= 64 * 1024 && content.split('\n').filter(line => line.trim()).length <= 1) {
             errors.push('CSV file is empty or contains only headers.');
         }
 
@@ -60,30 +53,6 @@ export async function validateFile(file: File): Promise<FileValidationResult> {
         errors,
         warnings
     };
-}
-
-/**
- * Read file content as text
- */
-function readFileContent(file: File): Promise<string> {
-    return new Promise((resolve, reject) => {
-        const reader = new FileReader();
-
-        reader.onload = (e) => {
-            const content = e.target?.result;
-            if (typeof content === 'string') {
-                resolve(content);
-            } else {
-                reject(new Error('Failed to read file as text'));
-            }
-        };
-
-        reader.onerror = () => {
-            reject(new Error('File reading failed'));
-        };
-
-        reader.readAsText(file);
-    });
 }
 
 /**

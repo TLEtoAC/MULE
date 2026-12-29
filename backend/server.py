@@ -7,6 +7,7 @@ NO MOCK DATA - All responses come from real CSV/model files
 from flask import Flask, jsonify, request
 from flask_cors import CORS
 from werkzeug.utils import secure_filename
+from werkzeug.exceptions import RequestEntityTooLarge
 import pandas as pd
 import numpy as np
 import sys
@@ -25,8 +26,13 @@ import subprocess
 import json
 
 app = Flask(__name__)
-# Max upload size: 50MB (adjust as needed)
-app.config['MAX_CONTENT_LENGTH'] = 50 * 1024 * 1024
+MIB = 1024 * 1024
+upload_limit = int(os.getenv("MULE_MAX_UPLOAD_MB", "500"))
+if upload_limit <= 0:
+    raise ValueError("MULE_MAX_UPLOAD_MB must be a positive integer")
+app.config["MAX_CSV_BYTES"] = upload_limit * MIB
+# The multipart envelope, filename and headers also count toward Flask's limit.
+app.config["MAX_CONTENT_LENGTH"] = app.config["MAX_CSV_BYTES"] + MIB
 CORS(app)
 
 # File paths - relative to project root
@@ -209,6 +215,7 @@ def health_check():
     """Health check endpoint"""
     return jsonify({
         'status': 'ok',
+        'maxUploadBytes': app.config['MAX_CSV_BYTES'],
         'data_loaded': len(data_cache) > 0,
         'files': {
             'markov': len(data_cache.get('markov', [])),
@@ -233,6 +240,12 @@ def upload_csv():
         if not file.filename.lower().endswith('.csv'):
             return jsonify({'error': 'File must be CSV'}), 400
             
+        # Werkzeug spools large multipart uploads to disk. Check the actual file
+        # length before creating a job, even when the part has no Content-Length.
+        size = file.stream.seek(0, os.SEEK_END)
+        if size > app.config["MAX_CSV_BYTES"]:
+            raise RequestEntityTooLarge()
+        file.stream.seek(0)
         job_id = str(uuid.uuid4())
         directory = os.path.join(UPLOAD_DIR, job_id)
         directory = os.path.join(directory, "input")
@@ -254,6 +267,9 @@ def upload_csv():
             'status': 'queued',
             'message': 'Upload successful, pipeline running...'
         }), 202
+    except RequestEntityTooLarge:
+        limit = app.config["MAX_CSV_BYTES"] // MIB
+        return jsonify(error=f"Upload too large. Maximum CSV size is {limit} MiB."), 413
     except Exception as e:
         return jsonify({'error': str(e)}), 500
 
@@ -285,13 +301,14 @@ def completed_run(job_id):
 @app.get("/workspace/<job_id>/flows")
 def account_flows(job_id):
     from backend.flows import account_evidence
-    from detection.evaluation import transactions
+    from detection.evaluation import account_transactions
 
     directory = completed_run(job_id)
     if not directory:
         return jsonify(error="Upload unavailable"), 404
-    events, _ = transactions(directory / "input" / jobs[job_id]["filename"])
-    evidence = account_evidence(events, directory, request.args.get("account", ""))
+    account = request.args.get("account", "")
+    events = account_transactions(directory / "input" / jobs[job_id]["filename"], account)
+    evidence = account_evidence(events, directory, account)
     if evidence is None:
         return jsonify(error="Account has no payments in this upload"), 404
     return jsonify(evidence)

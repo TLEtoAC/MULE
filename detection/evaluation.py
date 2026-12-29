@@ -11,12 +11,32 @@ from sklearn.metrics import (average_precision_score, confusion_matrix,
                              fbeta_score, precision_score, recall_score)
 
 
+ALIASES = {"sender": "account_id", "receiver": "counterparty", "counterparty_id": "counterparty"}
+FIELDS = ["account_id", "counterparty", "direction", "timestamp", "amount"]
+
+
+def account_transactions(path, account):
+    """Read only matching rows from a previously validated upload for the ledger."""
+    parts = []
+    with pd.read_csv(path, dtype=str, chunksize=50000,
+                     usecols=lambda name: ALIASES.get(name, name) in FIELDS) as chunks:
+        for chunk in chunks:
+            chunk.rename(columns=ALIASES, inplace=True)
+            rows = chunk[chunk.account_id.eq(account) | chunk.counterparty.eq(account)]
+            if not rows.empty:
+                parts.append(rows.copy())
+    if not parts:
+        return pd.DataFrame(columns=FIELDS)
+    events = pd.concat(parts, ignore_index=True)
+    events["timestamp"] = pd.to_datetime(events.timestamp, format="mixed")
+    events["amount"] = pd.to_numeric(events.amount)
+    return events.sort_values("timestamp", kind="stable", ignore_index=True)
+
+
 def transactions(path):
-    df = pd.read_csv(path, dtype=str).rename(columns={
-        "sender": "account_id", "receiver": "counterparty",
-        "counterparty_id": "counterparty",
-    })
-    fields = ["account_id", "counterparty", "direction", "timestamp", "amount"]
+    columns = set(FIELDS) | set(ALIASES) | {"label"}
+    df = pd.read_csv(path, dtype=str, usecols=columns.__contains__).rename(columns=ALIASES)
+    fields = FIELDS
     if df.columns.duplicated().any() or not set(fields).issubset(df):
         raise ValueError("Expected one unambiguous account and counterparty column")
     events = df[fields].copy()
