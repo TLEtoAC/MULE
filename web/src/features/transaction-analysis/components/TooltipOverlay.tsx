@@ -22,17 +22,17 @@ export default function TooltipOverlay({ hoveredElement }: TooltipOverlayProps) 
                         <span className="text-gray-400">Transactions:</span>
                         <span className="text-white">{node.transactionCount}</span>
 
-                        <span className="text-gray-400">Anomaly Score:</span>
-                        <span className="text-white">{node.anomalyScore.toFixed(3)}</span>
+                        <span className="text-gray-400">Risk score:</span>
+                        <span className="text-white">{node.external ? 'Unscored' : node.anomalyScore.toFixed(3)}</span>
 
                         <span className="text-gray-400">Inflow/Outflow:</span>
-                        <span className="text-white">{node.inflowOutflowRatio.toFixed(2)}</span>
+                        <span className="text-white">{node.totalOutflow ? node.inflowOutflowRatio.toFixed(2) : '—'}</span>
 
                         <span className="text-gray-400">Total Inflow:</span>
-                        <span className="text-white">${node.totalInflow.toFixed(2)}</span>
+                        <span className="text-white">{node.totalInflow.toFixed(2)}</span>
 
                         <span className="text-gray-400">Total Outflow:</span>
-                        <span className="text-white">${node.totalOutflow.toFixed(2)}</span>
+                        <span className="text-white">{node.totalOutflow.toFixed(2)}</span>
 
                         {node.isMule && (
                             <>
@@ -59,14 +59,14 @@ export default function TooltipOverlay({ hoveredElement }: TooltipOverlayProps) 
                         <span className="text-white">{edge.target}</span>
 
                         <span className="text-gray-400">Amount:</span>
-                        <span className="text-white">${edge.weight.toFixed(2)}</span>
+                        <span className="text-white">{edge.weight.toFixed(2)}</span>
 
                         <span className="text-gray-400">Timestamp:</span>
                         <span className="text-white">{edge.timestamp}</span>
 
                         {edge.isSuspicious && (
                             <span className="text-red-400 col-span-2 font-semibold mt-1">
-                                ⚠️ Suspicious Transaction
+                                ⚠️ Touches a flagged owner
                             </span>
                         )}
                     </div>

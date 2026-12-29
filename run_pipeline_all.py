@@ -1,4 +1,4 @@
-"""Train and evaluate on labelled statements, or score with a trusted local bundle."""
+"""Score statements with a frozen bundle and evaluate any supplied labels after prediction."""
 import argparse
 import json
 from pathlib import Path
@@ -7,7 +7,7 @@ import joblib
 import numpy as np
 import torch
 
-from detection.evaluation import transactions
+from detection.evaluation import upload_metrics, transactions
 from detection.fusion import detect
 from detection.output import review_tables
 from detection.thresholds import METHODS
@@ -15,26 +15,39 @@ from detection.semimarkov import EXPERIMENTS
 from detection.cluster_calibration import METHODS as CALIBRATIONS
 
 
+DEFAULT_MODEL = Path(__file__).resolve().parent / "results" / "routed.joblib"
+
+
 def run(path, output, model=None, epochs=30, adaptive=False, retune=False, profile=False, method="fixed",
         stage1_phase=None, cluster_method="blend", feature_phase=4,
-        duration_variant=None, observation_end=None, entropy_variant=None, routing="auto"):
+        duration_variant=None, observation_end=None, entropy_variant=None, routing="auto", train=False):
     if retune and model and Path(model).resolve() == (output / "results/adapted.joblib").resolve():
         raise ValueError("Use a separate output directory to preserve the source model")
     events, labels = transactions(path)
-    if not model and labels is None and not adaptive and stage1_phase is None:
+    training = train or adaptive or stage1_phase is not None
+    if training and (model or retune):
+        raise ValueError("Training cannot be combined with a saved model or retuning")
+    if not training and not model:
         # Never discover a pickle relative to an upload or user-selected output.
-        installed = Path(__file__).resolve().parent / "results" / "routed.joblib"
-        if installed.is_file():
-            model = installed
+        if not DEFAULT_MODEL.is_file():
+            raise FileNotFoundError("Install results/routed.joblib or supply a trusted model with --model")
+        model = DEFAULT_MODEL
+    predicting = not training and not retune
     bundle = joblib.load(model) if model else None
     snapshot = {} if profile else None
     matrices = {}
     fitted, report, markov, verdict, graph, z = detect(
-        events, labels, bundle, epochs, adaptive=adaptive, retune=retune,
+        events, None if predicting else labels, bundle, epochs, adaptive=adaptive, retune=retune,
         snapshot=snapshot, method=method, stage1_phase=stage1_phase,
         cluster_method=cluster_method, feature_phase=feature_phase,
         duration_variant=duration_variant, observation_end=observation_end, matrix_output=matrices,
         entropy_variant=entropy_variant, routing=routing)
+    print("STAGE 4: Review and evaluation", flush=True)
+    if predicting and labels is not None:
+        # Match the final decisions to owners, independent of statement row order.
+        truth = labels.loc[verdict.index]
+        report.setdefault(verdict.model.iloc[0], {})["uploaded"] = upload_metrics(
+            truth, verdict.risk_score, verdict.bglr_pred)
     paths, summary, clusters, confirmed = review_tables(graph, z, verdict)
     markov["label"] = np.where(verdict.bglr_pred, "mule", "normal")
     markov["risk_score"] = verdict.risk_score
@@ -82,6 +95,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", required=True, type=Path)
     parser.add_argument("--output", type=Path, default=Path(__file__).resolve().parent)
+    parser.add_argument("--train", action="store_true", help="Train a new source classifier on labelled accounts")
     parser.add_argument("--model", type=Path, help="Trusted bundle for prediction or explicit cutoff adjustment")
     parser.add_argument("--routing", choices=("auto","legacy"), default="auto",
                         help="Select frozen experts automatically or keep the source classifier")
@@ -119,6 +133,8 @@ if __name__ == "__main__":
         parser.error("Dynamic cutoffs require --model without --retune")
     if args.retune and not args.model:
         parser.error("--retune requires --model")
+    if args.model and args.train:
+        parser.error("--train cannot be combined with --model")
     if args.model and args.adaptive:
         parser.error("A saved model already defines its thresholds")
     torch.set_num_threads(1)
@@ -126,4 +142,4 @@ if __name__ == "__main__":
         stage1_phase=args.stage1_phase, cluster_method=args.cluster_method or "blend",
         feature_phase=4 if args.feature_phase is None else args.feature_phase,
         duration_variant=args.duration_variant, observation_end=args.observation_end,
-        entropy_variant=args.entropy_variant, routing=args.routing)
+        entropy_variant=args.entropy_variant, routing=args.routing, train=args.train)

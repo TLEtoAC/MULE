@@ -51,7 +51,7 @@ def fit_specialist(root):
 
 
 @torch.no_grad()
-def predict(state, events):
+def predict(state, events, components=None):
     x = features(events).join(
         pd.DataFrame.from_dict(
             {owner: financial(frame) for owner, frame in events.groupby("account_id")}, orient="index"
@@ -97,4 +97,6 @@ def predict(state, events):
     p["28_burst"] = pd.Series(state["28_burst"].predict_proba(block)[:, 1], index=ids)
     for name, model in zip(["23_stack", "29_burst_stack", "31_compact"], state["stacks"], strict=True):
         p[name] = model.predict_proba(p[model.feature_names_in_])[:, 1]
+    if components is not None:
+        components.update(compact_score=p["31_compact"], burst_score=p["29_burst_stack"])
     return 0.75 * p["31_compact"] + 0.25 * p["29_burst_stack"]

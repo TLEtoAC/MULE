@@ -55,7 +55,7 @@ export default function FilterControls({
                             : 'bg-[#6FFAFF]/10 border border-[#6FFAFF]/30 text-[#6FFAFF]'
                         }`}
                 >
-                    {filterMode === 'all' ? 'Show All Transactions' : 'Suspicious Only'}
+                    {filterMode === 'all' ? 'All example paths' : 'Touches flagged owners'}
                 </button>
 
                 {/* Reset button */}

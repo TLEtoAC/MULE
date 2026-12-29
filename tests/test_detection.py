@@ -135,6 +135,45 @@ class FusionTests(unittest.TestCase):
 
 
 class PipelineTests(unittest.TestCase):
+    def test_upload_labels_only_evaluate_final_predictions(self):
+        import json
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        import pandas as pd
+        import run_pipeline_all as pipeline
+
+        events, labels = fixture()
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / "input.csv"
+            events.join(labels, on="account_id").to_csv(path, index=False)
+            with patch.object(pipeline, "DEFAULT_MODEL", root / "missing.joblib"):
+                with self.assertRaises(FileNotFoundError):
+                    pipeline.run(path, root)
+            pipeline.run(path, root, epochs=2, train=True)
+            with patch.object(pipeline, "DEFAULT_MODEL", root / "results/detector.joblib"), \
+                    patch.object(pipeline, "detect", wraps=pipeline.detect) as detect:
+                for name, truth in [("blind", None), ("original", labels), ("flipped", 1 - labels)]:
+                    frame = events if truth is None else events.join(truth, on="account_id")
+                    frame.to_csv(path, index=False)
+                    pipeline.run(path, root / name)
+                    self.assertIsNone(detect.call_args.args[1])
+                    results = root / name / "results"
+                    report = json.loads((results / "metrics.json").read_text())
+                    self.assertEqual(report["mode"], "predict")
+                    verdict = pd.read_csv(results / "account_verdicts.csv", dtype={"account_id": str})
+                    evaluation = report["evaluation"].get(report["selected"], {})
+                    if truth is None:
+                        self.assertNotIn("uploaded", evaluation)
+                        baseline = verdict
+                    else:
+                        pd.testing.assert_frame_equal(baseline, verdict)
+                        correct = verdict.account_id.map(truth) == verdict.bglr_pred
+                        self.assertEqual(evaluation["uploaded"]["accounts"], len(labels))
+                        self.assertEqual(evaluation["uploaded"]["accuracy"], correct.mean())
+                        self.assertNotIn("held_out", evaluation)
+
     def test_persisted_replay_and_dashboard(self):
         from pathlib import Path
         from tempfile import TemporaryDirectory
@@ -147,7 +186,7 @@ class PipelineTests(unittest.TestCase):
             root = Path(tmp)
             path = root / "input.csv"
             events.join(labels, on="account_id").to_csv(path, index=False)
-            run(path, root, epochs=2)
+            run(path, root, epochs=2, train=True)
             events.to_csv(path, index=False)
             replay = root / "replay"
             run(path, replay, root / "results/detector.joblib")

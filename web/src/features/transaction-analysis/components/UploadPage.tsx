@@ -11,7 +11,7 @@ interface UploadPageProps {
 
 export default function UploadPage({ onFileUpload, isProcessing, error }: UploadPageProps) {
     return (
-        <div className="min-h-screen flex items-center justify-center p-8">
+        <div className="min-h-screen flex items-center justify-center px-5 pt-32 pb-12">
             <div className="w-full max-w-4xl">
                 <motion.div
                     initial={{ opacity: 0, y: -20 }}
@@ -50,7 +50,7 @@ export default function UploadPage({ onFileUpload, isProcessing, error }: Upload
                     <div className="space-y-3 text-gray-300">
                         <div className="flex items-start gap-3">
                             <span className="text-[#6FFAFF] font-bold">1.</span>
-                            <p>Include a consistent label (mule or normal) per sender for training, with at least five accounts per class. Unlabelled files require a configured model.</p>
+                            <p>Optional label column (mule or normal, 1 or 0). Use the same label for each sender. Labels are used only to check accuracy after scoring.</p>
                         </div>
                         <div className="flex items-start gap-3">
                             <span className="text-[#6FFAFF] font-bold">2.</span>
@@ -58,7 +58,7 @@ export default function UploadPage({ onFileUpload, isProcessing, error }: Upload
                         </div>
                         <div className="flex items-start gap-3">
                             <span className="text-[#6FFAFF] font-bold">3.</span>
-                            <p>Explore the interactive 3D graph to identify suspicious transaction chains</p>
+                            <p>Follow payments, inspect model scores and review accuracy before preparing a SAR draft.</p>
                         </div>
                     </div>
                 </motion.div>

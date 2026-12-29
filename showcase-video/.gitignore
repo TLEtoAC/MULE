@@ -1,0 +1,9 @@
+node_modules
+.remotion
+out
+public/audio/*.wav
+public/audio/*.mp3
+
+# Local tools and extracted preview frames
+/bin/
+/frames/

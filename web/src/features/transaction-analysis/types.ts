@@ -14,6 +14,7 @@ export interface Node {
     size: number;
     color: string;
     anomalyScore: number;
+    external?: boolean;
     transactionCount: number;
     inflowOutflowRatio: number;
     totalInflow: number;
@@ -69,6 +70,7 @@ export interface PipelineStatus {
         markov: StageStatus;
         bfs: StageStatus;
         bglr: StageStatus;
+        results?: StageStatus;
     };
     startTime: number;
     estimatedCompletion: number | null;
@@ -172,6 +174,7 @@ export interface PipelineStatusResponse {
         markov: StageStatus;
         bfs: StageStatus;
         bglr: StageStatus;
+        results?: StageStatus;
     };
     outputs?: PipelineOutputs;
     error?: string;

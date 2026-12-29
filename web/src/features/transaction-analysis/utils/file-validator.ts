@@ -32,7 +32,9 @@ export async function validateFile(file: File): Promise<FileValidationResult> {
     // Read file content to validate columns
     try {
         const content = await readFileContent(file);
-        const columnValidation = validateCSVColumns(content, REQUIRED_COLUMNS);
+        const header = content.split('\n', 1)[0].replace(/\baccount_id\b/g, 'sender')
+            .replace(/\b(counterparty_id|counterparty)\b/g, 'receiver');
+        const columnValidation = validateCSVColumns(header, REQUIRED_COLUMNS);
 
         if (!columnValidation.valid) {
             errors.push(

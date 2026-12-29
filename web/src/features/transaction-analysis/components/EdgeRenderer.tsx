@@ -1,5 +1,6 @@
 // Edge renderer component for transaction visualization
 import React, { useMemo } from 'react';
+import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { Edge, Node } from '../types';
 
@@ -70,20 +71,7 @@ function IndividualEdge({
     if (!sourcePos || !targetPos) return null;
 
     // Calculate edge geometry
-    const points = useMemo(() => {
-        // Use curved line for better visual separation
-        const midPoint = new THREE.Vector3()
-            .addVectors(sourcePos, targetPos)
-            .multiplyScalar(0.5);
-
-        // Add slight curve perpendicular to the line
-        const direction = new THREE.Vector3().subVectors(targetPos, sourcePos);
-        const perpendicular = new THREE.Vector3(-direction.y, direction.x, 0).normalize();
-        midPoint.add(perpendicular.multiplyScalar(direction.length() * 0.1));
-
-        const curve = new THREE.QuadraticBezierCurve3(sourcePos, midPoint, targetPos);
-        return curve.getPoints(50);
-    }, [sourcePos, targetPos]);
+    const points = useMemo(() => paymentCurve(sourcePos, targetPos).getPoints(50), [sourcePos, targetPos]);
 
     const lineGeometry = useMemo(() => {
         const geometry = new THREE.BufferGeometry().setFromPoints(points);
@@ -122,7 +110,7 @@ function InstancedEdges({
 }) {
     const meshRef = React.useRef<THREE.InstancedMesh>(null);
 
-    useMemo(() => {
+    React.useLayoutEffect(() => {
         if (!meshRef.current) return;
 
         const tempObject = new THREE.Object3D();
@@ -175,4 +163,40 @@ function InstancedEdges({
             <meshBasicMaterial transparent opacity={0.6} />
         </instancedMesh>
     );
+}
+
+function paymentCurve(start: THREE.Vector3, end: THREE.Vector3, straight = false) {
+    const mid = start.clone().lerp(end, .5);
+    const delta = end.clone().sub(start);
+    if (!straight) mid.add(new THREE.Vector3(-delta.y, delta.x, 0).normalize().multiplyScalar(delta.length() * .1));
+    return new THREE.QuadraticBezierCurve3(start, mid, end);
+}
+
+// One point per visible payment, moving from payer to recipient at a common illustrative speed.
+export function PaymentDirections({edges, nodes, selected}: {edges: Edge[], nodes: Node[], selected: string | null}) {
+    const buffer = React.useRef<THREE.BufferAttribute>(null);
+    const curves = useMemo(() => {
+        const positions = new Map(nodes.map(n => [n.id, new THREE.Vector3(n.position.x, n.position.y, n.position.z)]));
+        return edges.flatMap(edge => {
+            if (selected && edge.source !== selected && edge.target !== selected) return [];
+            const src = positions.get(edge.source), dst = positions.get(edge.target);
+            return src && dst ? [paymentCurve(src, dst, edges.length >= 5000)] : [];
+        });
+    }, [edges, nodes, selected]);
+    const points = useMemo(() => new Float32Array(curves.length * 3), [curves]);
+    const point = useMemo(() => new THREE.Vector3(), []);
+    useFrame(({clock}) => {
+        if (!buffer.current) return;
+        curves.forEach((curve,i) => {
+            curve.getPoint((clock.elapsedTime / 2.5 + i * .37) % 1, point);
+            buffer.current!.setXYZ(i, point.x, point.y, point.z);
+        });
+        buffer.current.needsUpdate = true;
+    });
+    return <points frustumCulled={false} raycast={()=>null}>
+        <bufferGeometry>
+            <bufferAttribute ref={buffer} attach="attributes-position" args={[points,3]} />
+        </bufferGeometry>
+        <pointsMaterial color="#ffcf78" size={4} sizeAttenuation={false} />
+    </points>;
 }

@@ -1,0 +1,324 @@
+{
+  "fps": 30,
+  "durationSec": 173.102,
+  "segments": [
+    {
+      "id": "hook",
+      "start": 0.55,
+      "end": 8.854,
+      "tail": 9.474
+    },
+    {
+      "id": "problem",
+      "start": 9.474,
+      "end": 20.178,
+      "tail": 20.798
+    },
+    {
+      "id": "intro",
+      "start": 20.798,
+      "end": 31.19,
+      "tail": 31.81
+    },
+    {
+      "id": "solution",
+      "start": 31.81,
+      "end": 52.354,
+      "tail": 52.974
+    },
+    {
+      "id": "architecture",
+      "start": 52.974,
+      "end": 75.03,
+      "tail": 75.65
+    },
+    {
+      "id": "demo",
+      "start": 75.65,
+      "end": 96.098,
+      "tail": 96.718
+    },
+    {
+      "id": "spiral",
+      "start": 96.718,
+      "end": 112.006,
+      "tail": 112.626
+    },
+    {
+      "id": "sar",
+      "start": 112.626,
+      "end": 130.53,
+      "tail": 131.15
+    },
+    {
+      "id": "metrics",
+      "start": 131.15,
+      "end": 152.318,
+      "tail": 152.938
+    },
+    {
+      "id": "modules",
+      "start": 152.938,
+      "end": 165.49,
+      "tail": 166.11
+    },
+    {
+      "id": "close",
+      "start": 166.11,
+      "end": 170.502,
+      "tail": 173.102
+    }
+  ],
+  "cues": [
+    {
+      "start": 0.6,
+      "end": 3.545,
+      "text": "Illicit funds rarely sit in one account."
+    },
+    {
+      "start": 3.545,
+      "end": 4.443,
+      "text": "They hop."
+    },
+    {
+      "start": 4.443,
+      "end": 8.792,
+      "text": "Bank to bank, split into transfers that look ordinary on their own."
+    },
+    {
+      "start": 9.524,
+      "end": 12.716,
+      "text": "A money mule is an account moving someone else's money."
+    },
+    {
+      "start": 12.716,
+      "end": 15.477,
+      "text": "Investigators often see a single payment."
+    },
+    {
+      "start": 15.477,
+      "end": 20.112,
+      "text": "The signal is the chain behind it, and rebuilding that chain by hand is slow."
+    },
+    {
+      "start": 20.848,
+      "end": 23.91,
+      "text": "Detectra is an A I mule detection network."
+    },
+    {
+      "start": 23.91,
+      "end": 27.113,
+      "text": "Built as an intelligence layer for financial security."
+    },
+    {
+      "start": 27.113,
+      "end": 28.519,
+      "text": "Score the accounts."
+    },
+    {
+      "start": 28.519,
+      "end": 29.887,
+      "text": "Trace the network."
+    },
+    {
+      "start": 29.887,
+      "end": 31.097,
+      "text": "Open the case."
+    },
+    {
+      "start": 31.86,
+      "end": 33.945,
+      "text": "The pipeline has three stages."
+    },
+    {
+      "start": 33.945,
+      "end": 37.435,
+      "text": "A Markov model learns how money normally moves,"
+    },
+    {
+      "start": 37.435,
+      "end": 40.925,
+      "text": "and flags accounts whose steady-state behavior looks anomalous."
+    },
+    {
+      "start": 40.925,
+      "end": 46.263,
+      "text": "Breadth-first search then walks the transaction graph and assembles multi-hop chains."
+    },
+    {
+      "start": 46.263,
+      "end": 49.277,
+      "text": "A graph neural network clusters those chains,"
+    },
+    {
+      "start": 49.277,
+      "end": 52.292,
+      "text": "and scores which networks look like mule activity."
+    },
+    {
+      "start": 53.024,
+      "end": 56.255,
+      "text": "An investigator uploads a transaction CSV."
+    },
+    {
+      "start": 56.255,
+      "end": 60.096,
+      "text": "A Flask API runs the pipeline and returns the graph."
+    },
+    {
+      "start": 60.096,
+      "end": 67.037,
+      "text": "The React console, drawn with Three.js, paints mule accounts in red and the rest in gold."
+    },
+    {
+      "start": 67.037,
+      "end": 71.001,
+      "text": "From there, the same case can move into bank monitoring,"
+    },
+    {
+      "start": 71.001,
+      "end": 74.966,
+      "text": "an R B I compliance view, and a suspicious activity report."
+    },
+    {
+      "start": 75.7,
+      "end": 78.15,
+      "text": "This is a real run inside Detectra."
+    },
+    {
+      "start": 78.15,
+      "end": 82.785,
+      "text": "The file is a synthetic transaction set, used to exercise the system."
+    },
+    {
+      "start": 82.785,
+      "end": 86.164,
+      "text": "The graph opens on six hundred ninety-six"
+    },
+    {
+      "start": 86.164,
+      "end": 89.543,
+      "text": "accounts, and one thousand three hundred seventy-four transactions."
+    },
+    {
+      "start": 89.543,
+      "end": 92.785,
+      "text": "Select a node, and the panel shows the"
+    },
+    {
+      "start": 92.785,
+      "end": 96.028,
+      "text": "flows, an anomaly score, and a confirmed mule verdict."
+    },
+    {
+      "start": 96.768,
+      "end": 101.236,
+      "text": "Spiral tracking adds a network verdict on top of the Markov labels."
+    },
+    {
+      "start": 101.236,
+      "end": 104.231,
+      "text": "It walks outward in layers from a seed account."
+    },
+    {
+      "start": 104.231,
+      "end": 108.788,
+      "text": "If every layer still contains a mule, the network is marked mule."
+    },
+    {
+      "start": 108.788,
+      "end": 111.939,
+      "text": "If any layer is completely clean, it is not."
+    },
+    {
+      "start": 112.676,
+      "end": 118.199,
+      "text": "When a chain needs paperwork, SAR Intel drafts a suspicious activity report."
+    },
+    {
+      "start": 118.199,
+      "end": 121.845,
+      "text": "Retrieval over local AML and KYC documents grounds"
+    },
+    {
+      "start": 121.845,
+      "end": 125.491,
+      "text": "the draft, and a language model writes the narrative."
+    },
+    {
+      "start": 125.491,
+      "end": 130.452,
+      "text": "In this recording, the draft cites India's Prevention of Money Laundering Act."
+    },
+    {
+      "start": 131.2,
+      "end": 134.534,
+      "text": "On the synthetic evaluation behind this demo: five"
+    },
+    {
+      "start": 134.534,
+      "end": 137.869,
+      "text": "hundred accounts, one hundred of them labeled mules."
+    },
+    {
+      "start": 137.869,
+      "end": 141.541,
+      "text": "The Markov and BFS stage caught every labeled mule."
+    },
+    {
+      "start": 141.541,
+      "end": 143.52,
+      "text": "Recall, one hundred percent."
+    },
+    {
+      "start": 143.52,
+      "end": 145.681,
+      "text": "Precision, forty-four percent."
+    },
+    {
+      "start": 145.681,
+      "end": 147.608,
+      "text": "F one, point six one."
+    },
+    {
+      "start": 147.608,
+      "end": 152.257,
+      "text": "It is tuned to miss less, and to leave the uncertain cases with a person."
+    },
+    {
+      "start": 152.988,
+      "end": 157.138,
+      "text": "Around that core, the console includes RBI Brain"
+    },
+    {
+      "start": 157.138,
+      "end": 161.288,
+      "text": "for compliance questions, a bank view, cross-bank Sankey"
+    },
+    {
+      "start": 161.288,
+      "end": 165.438,
+      "text": "flows, spiral and timeline investigation, verification, and an audit trail."
+    },
+    {
+      "start": 166.16,
+      "end": 167.048,
+      "text": "Detectra."
+    },
+    {
+      "start": 167.048,
+      "end": 168.193,
+      "text": "Trace the hop."
+    },
+    {
+      "start": 168.193,
+      "end": 169.274,
+      "text": "See the chain."
+    },
+    {
+      "start": 169.274,
+      "end": 170.446,
+      "text": "Write the report."
+    }
+  ]
+}

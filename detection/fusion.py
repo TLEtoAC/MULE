@@ -171,7 +171,8 @@ def detect(events, labels=None, bundle=None, epochs=30, adaptive=False, retune=F
         p = model.predict_proba(x)[:, 1]
     expert = None
     if routed:
-        from detection.routing import route, predict_original
+        from detection.routing import route, predict_original, signature
+        components = {}
         from detection import specialist
         router = bundle["router"]
         name, reason = route(events, router["specialist"]["bounds"])
@@ -179,11 +180,13 @@ def detect(events, labels=None, bundle=None, epochs=30, adaptive=False, retune=F
             expert = name
             calibration = None
             if name == "experiment_32":
-                p = specialist.predict(router["specialist"], events).loc[x.index].to_numpy()
+                p = specialist.predict(router["specialist"], events, components).loc[x.index].to_numpy()
                 cutoff = specialist.CUTOFF
             else:
-                p, cutoff = predict_original(router["original"], events, tables["graph"], transitions)
-        report["routing"] = dict(route=name,reason=reason,cutoff=float(cutoff))
+                p, cutoff = predict_original(router["original"], events, tables["graph"], transitions, components)
+        report["routing"] = dict(route=name, reason=reason, cutoff=float(cutoff),
+                                 signature=signature(events).tolist(),
+                                 bounds=np.asarray(router["specialist"]["bounds"]).tolist())
     if method != "fixed" and snapshot is None:
         snapshot = {}
     if snapshot is not None:
@@ -219,6 +222,8 @@ def detect(events, labels=None, bundle=None, epochs=30, adaptive=False, retune=F
     if retune:
         verdict["split"] = np.where(x.index.isin(tune), "tune", "test")
     if expert:
+        for column, values in components.items():
+            verdict[column] = values
         # Legacy contributions do not explain a routed verdict.
         verdict["routing_reason"] = report["routing"]["reason"]
     elif ":" in choice:

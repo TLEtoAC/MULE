@@ -79,12 +79,13 @@ export default function TransactionAnalysis({ existing, onReady }: { existing: s
         }
     }, []);
 
-    const handleProcessingComplete = useCallback(async (outputs: PipelineOutputsResponse) => {
+    const handleProcessingComplete = useCallback(async (outputs?: PipelineOutputsResponse) => {
         try {
             if (!existing && jobId) {
                 sessionStorage.removeItem('pendingRun');
                 return onReady(jobId);
             }
+            if (!outputs) return;
             // Backend returns pre-processed graph data
             const flagged = new Set(outputs.nodes.filter(n => n.isSeedMule).map(n => n.id));
             // Paths can share a payment. Keep node chain memberships but draw each event once.
@@ -99,8 +100,9 @@ export default function TransactionAnalysis({ existing, onReady }: { existing: s
                         size: isMuleNode ? 20 : 10,
                         color: isMuleNode ? '#EF4444' : '#6FFAFF',
                         anomalyScore: n.anomalyScore,
+                        external: n.label === 'external',
                         transactionCount: 0,
-                        inflowOutflowRatio: 1,
+                        inflowOutflowRatio: 0,
                         totalInflow: 0,
                         totalOutflow: 0,
                         isMule: isMuleNode,
@@ -140,6 +142,9 @@ export default function TransactionAnalysis({ existing, onReady }: { existing: s
                 if (targetNode) { targetNode.totalInflow += edge.weight; targetNode.transactionCount++; }
             });
 
+            for (const node of graph.nodes) {
+                if (node.totalOutflow) node.inflowOutflowRatio = node.totalInflow / node.totalOutflow;
+            }
             setRawGraphData(graph);
             setCurrentView('visualization');
         } catch (err) {
@@ -284,6 +289,7 @@ export default function TransactionAnalysis({ existing, onReady }: { existing: s
             {currentView === 'processing' && jobId && (
                 <ProcessingMonitor
                     jobId={jobId}
+                    existing={!!existing}
                     onComplete={handleProcessingComplete}
                     onError={handleProcessingError}
                 />

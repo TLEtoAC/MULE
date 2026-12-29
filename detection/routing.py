@@ -64,12 +64,14 @@ def fit_original(events, y, graph, transitions):
     return state
 
 
-def predict_original(state, events, graph, transitions):
+def predict_original(state, events, graph, transitions, components=None):
     history = search_features.transform(search_features._extract(events), state["reference"]).loc[graph.index]
     frame = graph.join(transitions[state["keys"]]).join(history, rsuffix="_new")
     model = state["forest"]
     forest = model.predict_proba(frame[model.feature_names_in_])[:, 1]
     local = state["neighbours"].predict_proba(np.clip(state["scaler"].transform(history), -3, 3))[:, 1]
+    if components is not None:
+        components.update(forest_score=forest, neighbour_score=local)
     scores = (20 * local + 80 * forest) / 100
     return scores, bounded_otsu(scores)
 

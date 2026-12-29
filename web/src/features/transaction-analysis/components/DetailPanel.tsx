@@ -22,9 +22,10 @@ export default function DetailPanel({ node, transactions, onClose }: DetailPanel
         const outgoing = transactions.filter(t => t.type === 'outgoing');
 
         const sortFn = (a: Transaction, b: Transaction) => {
-            const aVal = sortField === 'amount' ? a.amount : a.timestamp;
-            const bVal = sortField === 'amount' ? b.amount : b.timestamp;
-            return sortOrder === 'asc' ? aVal - bVal : bVal - aVal;
+            const aVal = sortField === 'amount' ? a.amount : String(a.timestamp);
+            const bVal = sortField === 'amount' ? b.amount : String(b.timestamp);
+            const cmp = aVal < bVal ? -1 : aVal > bVal ? 1 : 0;
+            return sortOrder === 'asc' ? cmp : -cmp;
         };
 
         return {
@@ -67,23 +68,24 @@ export default function DetailPanel({ node, transactions, onClose }: DetailPanel
                             </button>
                         </div>
 
-                        {/* Account metrics */}
+                        <a href="#flows" onClick={()=>sessionStorage.setItem('flowAccount',node.id)} className="text-teal-200">Inspect full payment history →</a>
+                        <p className="text-xs text-slate-400 my-2">Totals below cover example paths only.</p>
                         <div className="grid grid-cols-2 gap-3 text-sm">
                             <div className="bg-black/40 p-3 rounded-lg">
                                 <div className="text-gray-400 mb-1">Transactions</div>
                                 <div className="text-white font-semibold">{node.transactionCount}</div>
                             </div>
                             <div className="bg-black/40 p-3 rounded-lg">
-                                <div className="text-gray-400 mb-1">Anomaly Score</div>
-                                <div className="text-white font-semibold">{node.anomalyScore.toFixed(3)}</div>
+                                <div className="text-gray-400 mb-1">Risk score</div>
+                                <div className="text-white font-semibold">{node.external ? 'Unscored' : node.anomalyScore.toFixed(3)}</div>
                             </div>
                             <div className="bg-black/40 p-3 rounded-lg">
                                 <div className="text-gray-400 mb-1">Total Inflow</div>
-                                <div className="text-green-400 font-semibold">${node.totalInflow.toFixed(2)}</div>
+                                <div className="text-green-400 font-semibold">{node.totalInflow.toFixed(2)}</div>
                             </div>
                             <div className="bg-black/40 p-3 rounded-lg">
                                 <div className="text-gray-400 mb-1">Total Outflow</div>
-                                <div className="text-red-400 font-semibold">${node.totalOutflow.toFixed(2)}</div>
+                                <div className="text-red-400 font-semibold">{node.totalOutflow.toFixed(2)}</div>
                             </div>
                         </div>
 
@@ -159,13 +161,13 @@ export default function DetailPanel({ node, transactions, onClose }: DetailPanel
 function TransactionItem({ transaction }: { transaction: Transaction }) {
     return (
         <div
-            className={`p-3 rounded-lg bg-black/40 border ${transaction.isSuspicious ? 'border-red-500/50' : 'border-[#6FFAFF]/20'
+            className={`p-3 rounded-lg bg-black/40 border {transaction.isSuspicious ? 'border-red-500/50' : 'border-[#6FFAFF]/20'
                 }`}
         >
             <div className="flex items-center justify-between mb-2">
-                <span className="text-white font-semibold">${transaction.amount.toFixed(2)}</span>
+                <span className="text-white font-semibold">{transaction.amount.toFixed(2)}</span>
                 {transaction.isSuspicious && (
-                    <span className="text-xs text-red-400 font-semibold">SUSPICIOUS</span>
+                    <span className="text-xs text-red-400 font-semibold">FLAGGED OWNER</span>
                 )}
             </div>
             <div className="text-xs text-gray-400">

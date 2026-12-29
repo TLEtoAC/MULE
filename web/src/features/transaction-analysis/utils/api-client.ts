@@ -19,7 +19,7 @@ const API_BASE_URL = 'http://localhost:5001';
 export async function uploadFile(file: File): Promise<PipelineExecuteResponse> {
     try {
         // Validate file
-        if (!file.name.endsWith('.csv')) {
+        if (!file.name.toLowerCase().endsWith('.csv')) {
             throw new Error('Only CSV files are supported');
         }
 

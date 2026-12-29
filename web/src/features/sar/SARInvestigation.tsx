@@ -31,163 +31,20 @@ interface SARResult {
 // ── Helpers ────────────────────────────────────────────────────────────────────
 const API = 'http://localhost:5001';
 
-function classifyType(sarText: string): 'Layering' | 'Smurfing' | 'LowRisk' {
-  const t = sarText.toLowerCase();
-  if (t.includes('layering')) return 'Layering';
-  if (t.includes('smurfing')) return 'Smurfing';
-  return 'LowRisk';
+function SARCard({chain, onEdit}: {chain: SARChain; onEdit: (text:string)=>void}) {
+  const {meta,sar}=chain;
+  return <section className="border border-white/10 rounded-2xl p-5 mb-5">
+    <h3 className="font-semibold">Path {meta.chain_id} · {meta.total_nodes} parties · {meta.gt_mule_nodes} flagged</h3>
+    <p className="my-3 text-sm text-slate-400">
+      Total across payments {meta.total_flow_amount.toLocaleString()} · {meta.time_span_hours.toFixed(2)} hours ·
+      Highest owner score {(meta.mule_score*100).toFixed(2)}% · Flagged share of owners {(meta.mule_ratio*100).toFixed(1)}%
+    </p>
+    <textarea aria-label={'Draft for path '+meta.chain_id} rows={14} value={sar} onChange={e=>onEdit(e.target.value)}
+      className="no-print bg-black/40 border border-white/20 p-4 rounded-lg w-full text-slate-200 leading-relaxed text-sm"/>
+    <div className="hidden print:block whitespace-pre-wrap break-words">{sar}</div>
+  </section>;
 }
 
-function parseSection(text: string, heading: string): string | null {
-  // Match numbered sections like "1. Summary" or "**1. Summary**"
-  const escapedHeading = heading.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const re = new RegExp(
-    `(?:\\*{0,2}\\d+\\.\\s*${escapedHeading}\\*{0,2})[\\s\\S]*?(?=\\n\\*{0,2}\\d+\\.|$)`,
-    'i'
-  );
-  const m = text.match(re);
-  if (!m) return null;
-  return m[0].replace(/^\*{0,2}\d+\.\s*[^\n]+\*{0,2}\n?/, '').trim();
-}
-
-function MarkdownText({ text }: { text: string }) {
-  // Very lightweight markdown: bold, bullets
-  const lines = text.split('\n');
-  return (
-    <>
-      {lines.map((line, i) => {
-        // Bold
-        const bold = line.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
-        // Bullet
-        const isBullet = /^[\-\*•]\s/.test(line.trim());
-        return isBullet ? (
-          <li
-            key={i}
-            className="ml-4 list-none flex gap-2 text-sm leading-relaxed text-gray-300"
-          >
-            <span className="text-[#6FFAFF] mt-1 shrink-0">▸</span>
-            <span dangerouslySetInnerHTML={{ __html: bold.replace(/^[\-\*•]\s/, '') }} />
-          </li>
-        ) : line.trim() ? (
-          <p
-            key={i}
-            className="text-sm leading-relaxed text-gray-300 mb-1"
-            dangerouslySetInnerHTML={{ __html: bold }}
-          />
-        ) : (
-          <div key={i} className="h-2" />
-        );
-      })}
-    </>
-  );
-}
-
-// ── SAR Report Card ────────────────────────────────────────────────────────────
-function SARCard({ chain, index }: { chain: SARChain; index: number }) {
-  const { meta, sar } = chain;
-  const type = classifyType(sar);
-  const [expanded, setExpanded] = useState(index === 0);
-
-  const typeColors: Record<string, string> = {
-    Layering: 'text-red-400 border-red-500/40 bg-red-500/10',
-    Smurfing: 'text-orange-400 border-orange-500/40 bg-orange-500/10',
-    LowRisk: 'text-green-400 border-green-500/40 bg-green-500/10',
-  };
-
-  const riskMatch = sar.match(/risk level[:\s]*\*{0,2}(high|medium|low)\*{0,2}/i);
-  const riskLevel = riskMatch ? riskMatch[1].toUpperCase() : (meta.mule_score > 0.7 ? 'HIGH' : meta.mule_score > 0.4 ? 'MEDIUM' : 'LOW');
-
-  const riskBadge = {
-    HIGH: 'bg-red-500/20 text-red-400 border-red-500/40',
-    MEDIUM: 'bg-orange-500/20 text-orange-400 border-orange-500/40',
-    LOW: 'bg-green-500/20 text-green-400 border-green-500/40',
-  }[riskLevel] ?? 'bg-gray-500/20 text-gray-400 border-gray-500/40';
-
-  const SECTIONS = ['Summary', 'Account Role in Chain', 'Suspicious Indicators', 'Network Description', 'Risk Level', 'Legal Violations'];
-
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: index * 0.12 }}
-      className="border border-white/10 rounded-2xl overflow-hidden bg-white/[0.02] backdrop-blur-sm mb-5"
-    >
-      {/* Card Header */}
-      <button
-        onClick={() => setExpanded(e => !e)}
-        className="w-full text-left px-6 py-4 flex items-center justify-between hover:bg-white/[0.03] transition-colors"
-      >
-        <div className="flex items-center gap-4">
-          <span className="text-xs font-mono text-[#6FFAFF]/60">CHAIN {meta.chain_index}/{meta.total_chains}</span>
-          <span className="text-sm font-bold font-[Rajdhani] tracking-widest text-white">ID #{meta.chain_id}</span>
-          <span className={`text-[10px] font-bold uppercase tracking-widest px-2 py-0.5 rounded-full border ${typeColors[type]}`}>
-            {type}
-          </span>
-          <span className={`text-[10px] font-bold uppercase tracking-widest px-2 py-0.5 rounded-full border ${riskBadge}`}>
-            {riskLevel} RISK
-          </span>
-        </div>
-        <span className="text-[#6FFAFF]/50 text-lg">{expanded ? '▲' : '▼'}</span>
-      </button>
-
-      <AnimatePresence initial={false}>
-        {expanded && (
-          <motion.div
-            initial={{ height: 0 }}
-            animate={{ height: 'auto' }}
-            exit={{ height: 0 }}
-            transition={{ duration: 0.3 }}
-            className="overflow-hidden"
-          >
-            <div className="px-6 pb-6 border-t border-white/5">
-              {/* Stats Grid */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 py-4">
-                {[
-                  { label: 'Mule Score', value: meta.mule_score.toFixed(4) },
-                  { label: 'Mule Ratio', value: (meta.mule_ratio * 100).toFixed(1) + '%' },
-                  { label: 'Total Nodes', value: meta.total_nodes },
-                  { label: 'Flagged accounts', value: meta.gt_mule_nodes },
-                  { label: 'Flow Amount', value: '₹' + meta.total_flow_amount.toLocaleString('en-IN', { maximumFractionDigits: 0 }) },
-                  { label: 'Time Span', value: meta.time_span_hours.toFixed(1) + ' hrs' },
-                  { label: 'Review path', value: meta.confirmed_mule_chain ? 'YES' : 'NO' },
-                ].map(stat => (
-                  <div key={stat.label} className="bg-black/30 rounded-xl px-3 py-2.5 border border-white/5">
-                    <div className="text-[9px] uppercase tracking-widest text-gray-500 mb-1">{stat.label}</div>
-                    <div className="text-sm font-bold font-[Rajdhani] text-[#6FFAFF]">{stat.value}</div>
-                  </div>
-                ))}
-              </div>
-
-              {/* SAR Sections */}
-              <div className="space-y-4 mt-2">
-                {SECTIONS.map(section => {
-                  const content = parseSection(sar, section);
-                  return content ? (
-                    <div key={section} className="border border-white/5 rounded-xl p-4 bg-black/20">
-                      <h4 className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#6FFAFF] mb-3 print:text-black">
-                        {section}
-                      </h4>
-                      <MarkdownText text={content} />
-                    </div>
-                  ) : null;
-                })}
-
-                {/* Fallback: full text if section parsing yielded nothing */}
-                {SECTIONS.every(s => !parseSection(sar, s)) && (
-                  <div className="border border-white/5 rounded-xl p-4 bg-black/20">
-                    <MarkdownText text={sar} />
-                  </div>
-                )}
-              </div>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </motion.div>
-  );
-}
-
-// ── Loading Animation ──────────────────────────────────────────────────────────
 function SARLoader({ accountId }: { accountId: string }) {
   const [dots, setDots] = useState('');
   useEffect(() => {
@@ -222,7 +79,7 @@ function SARLoader({ accountId }: { accountId: string }) {
 export default function SARInvestigation() {
   const [accountId, setAccountId] = useState(sessionStorage.getItem('subject') || '');
   const [phase, setPhase] = useState<'idle' | 'loading' | 'result' | 'error'>('idle');
-  const [jobId, setJobId] = useState<string | null>(null);
+
   const [result, setResult] = useState<SARResult | null>(null);
   const [errorMsg, setErrorMsg] = useState('');
   const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -241,7 +98,9 @@ export default function SARInvestigation() {
       try {
         const res = await fetch(`${API}/sar/status/${jid}`);
         const data = await res.json();
-        if (data.status === 'complete') {
+        if (!res.ok) {
+          stopPolling(); setErrorMsg(data.error || 'Draft unavailable'); setPhase('error');
+        } else if (data.status === 'complete') {
           stopPolling();
           setResult(data.output);
           setPhase('result');
@@ -273,7 +132,7 @@ export default function SARInvestigation() {
         setPhase('error');
         return;
       }
-      setJobId(data.jobId);
+
       startPolling(data.jobId);
     } catch (e) {
       setErrorMsg('Cannot reach the backend. Is it running on port 5001?');
@@ -286,7 +145,7 @@ export default function SARInvestigation() {
     setPhase('idle');
     setResult(null);
     setErrorMsg('');
-    setJobId(null);
+
   };
 
   const handleDownloadPDF = () => {
@@ -301,9 +160,9 @@ export default function SARInvestigation() {
       {/* Print-only styles */}
       <style>{`
         @media print {
-          body * { visibility: hidden !important; }
-          #sar-report, #sar-report * { visibility: visible !important; }
-          #sar-report { position: fixed; top: 0; left: 0; width: 100%; background: white !important; color: black !important; padding: 2rem; }
+          nav, canvas, #root > div > div.fixed { display: none !important; }
+          #root * { color: black !important; background: white !important; overflow: visible !important; }
+          #sar-report { width: 100%; }
           .no-print { display: none !important; }
         }
       `}</style>
@@ -355,6 +214,8 @@ export default function SARInvestigation() {
                 </button>
               </div>
 
+              {accountId.trim() && <a href="#flows" className="inline-block mt-4 text-sm text-teal-200"
+                onClick={()=>sessionStorage.setItem('flowAccount',accountId.trim())}>Review payment evidence →</a>}
               {phase === 'error' && (
                 <motion.div
                   initial={{ opacity: 0 }}
@@ -388,9 +249,9 @@ export default function SARInvestigation() {
               animate={{ opacity: 1 }}
             >
               {/* Result header / toolbar */}
-              <div className="flex items-center justify-between mb-6 no-print">
+              <div className="flex flex-wrap gap-3 items-center justify-between mb-6 no-print">
                 <div>
-                  <div className="text-[10px] uppercase tracking-[0.3em] text-[#6FFAFF]/60 mb-1">Report Generated</div>
+                  <div className="text-[10px] uppercase tracking-[0.3em] text-[#6FFAFF]/60 mb-1">Draft ready for human review</div>
                   <h2 className="text-2xl font-[Rajdhani] font-bold text-white tracking-wider">
                     Account: <span className="text-[#6FFAFF]">{result.account_id}</span>
                     <span className="text-sm text-gray-500 ml-3 tracking-normal font-normal">
@@ -403,7 +264,7 @@ export default function SARInvestigation() {
                     onClick={handleDownloadPDF}
                     className="px-5 py-2 rounded-xl bg-[#6FFAFF]/10 border border-[#6FFAFF]/30 text-[#6FFAFF] text-[10px] font-bold uppercase tracking-widest hover:bg-[#6FFAFF] hover:text-black transition-all"
                   >
-                    ↓ Download PDF
+                    Print / Save PDF
                   </button>
                   <button
                     onClick={handleReset}
@@ -414,11 +275,11 @@ export default function SARInvestigation() {
                 </div>
               </div>
 
-              {/* Printable report area */}
+              <p className="text-sm text-slate-300 mb-5 no-print">Edit each draft below. Verify the facts and citations before exporting. Save a PDF before leaving this page to keep your edits.</p>
               <div id="sar-report" ref={reportRef}>
                 {/* Print-only report title */}
                 <div className="hidden print:block mb-6">
-                  <h1 className="text-2xl font-bold">Suspicious Activity Report</h1>
+                  <h1 className="text-2xl font-bold">Suspicious Activity Report · Draft</h1>
                   <p className="text-sm mt-1">Account Under Investigation: <strong>{result.account_id}</strong></p>
                   <p className="text-sm">Total Chains: {result.total_chains}</p>
                   <p className="text-xs text-gray-500 mt-1">Generated: {new Date().toLocaleString()}</p>
@@ -426,7 +287,8 @@ export default function SARInvestigation() {
                 </div>
 
                 {result.chains.map((chain, i) => (
-                  <SARCard key={chain.meta.chain_id} chain={chain} index={i} />
+                  <SARCard key={chain.meta.chain_id} chain={chain} onEdit={text=>setResult({...result,
+                    chains:result.chains.map((c,k)=>k===i?{...c,sar:text}:c)})} />
                 ))}
               </div>
             </motion.div>

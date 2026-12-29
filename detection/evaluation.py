@@ -44,6 +44,43 @@ def metrics(y, score, predicted):
                 average_precision=average_precision_score(y, score))
 
 
+def upload_metrics(y, score, predicted):
+    """Evaluate final owner decisions. Only aggregate diagnostics leave this function."""
+    import numpy as np
+    from sklearn.metrics import precision_recall_curve, roc_auc_score, roc_curve
+
+    result = metrics(y, score, predicted)
+    tp, tn, fp, fn = (result[k] for k in ("tp", "tn", "fp", "fn"))
+
+    def ratio(a, b):
+        return a / b if b else None
+
+    result.update(precision=ratio(tp, tp + fp), recall=ratio(tp, tp + fn),
+                  specificity=ratio(tn, tn + fp), npv=ratio(tn, tn + fn),
+                  f1=ratio(2 * tp, 2 * tp + fp + fn), f2=ratio(5 * tp, 5 * tp + fp + 4 * fn),
+                  fpr=ratio(fp, fp + tn), fnr=ratio(fn, tp + fn),
+                  prevalence=(tp + fn) / len(y), alert_rate=(tp + fp) / len(y),
+                  brier=float(np.mean((score - y) ** 2)), roc_auc=None, balanced_accuracy=None)
+    if not tp + fn:
+        result["average_precision"] = None
+    if y.nunique() == 2:
+        result["balanced_accuracy"] = (result["recall"] + result["specificity"]) / 2
+        result["roc_auc"] = float(roc_auc_score(y, score))
+        # Thin display points only. Summary metrics use every account.
+        def points(x, y):
+            indices = np.linspace(0, len(x) - 1, min(300, len(x)), dtype=int)
+            return np.column_stack([x[indices], y[indices]]).tolist()
+
+        fpr, tpr, _ = roc_curve(y, score)
+        precision, recall, _ = precision_recall_curve(y, score)
+        result["roc"] = points(fpr, tpr)
+        result["pr"] = points(recall, precision)
+    frame = pd.DataFrame(dict(score=score, label=y))
+    result["calibration"] = [[float(g.score.mean()), float(g.label.mean()), len(g)]
+                             for _, g in frame.groupby((frame.score * 10).astype(int).clip(0, 9))]
+    return result
+
+
 def baseline(path):
     script = Path(__file__).resolve().parents[1] / "MARKOV/markov_2nd.py"
     with tempfile.TemporaryDirectory() as tmp:

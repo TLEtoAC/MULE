@@ -1,18 +1,19 @@
 // Processing monitor component with real-time status updates
 import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
-import PipelineStageIndicator from './PipelineStageIndicator';
+import Pipeline from '../../investigation/Pipeline';
 import { pollStatus, fetchOutputs } from '../utils/api-client';
 import type { PipelineStatus, PipelineOutputsResponse } from '../types';
 
 interface ProcessingMonitorProps {
     jobId: string;
-    onComplete: (outputs: PipelineOutputsResponse) => void;
+    existing: boolean;
+    onComplete: (outputs?: PipelineOutputsResponse) => void;
     onError: (error: Error) => void;
 }
 
 export default function ProcessingMonitor({
-    jobId,
+    jobId, existing,
     onComplete,
     onError
 }: ProcessingMonitorProps) {
@@ -50,7 +51,7 @@ export default function ProcessingMonitor({
 
                 if (finalStatus.status === 'complete') {
                     // Fetch output files
-                    const outputs = await fetchOutputs(jobId);
+                    const outputs = existing ? await fetchOutputs(jobId) : undefined;
                     if (!cancelled) onComplete(outputs);
                 } else if (finalStatus.status === 'error') {
                     onError(new Error(finalStatus.error || 'Pipeline processing failed'));
@@ -67,44 +68,28 @@ export default function ProcessingMonitor({
         return () => {
             cancelled = true;
         };
-    }, [jobId, onComplete, onError]);
+    }, [jobId, existing, onComplete, onError]);
 
     const elapsed = Date.now() - status.startTime;
     const elapsedSeconds = Math.floor(elapsed / 1000);
 
     return (
-        <div className="min-h-screen flex items-center justify-center p-8">
-            <div className="w-full max-w-3xl">
+        <div className="min-h-screen flex items-center justify-center px-5 pt-32 pb-12">
+            <div className="w-full max-w-6xl">
                 <motion.div
                     initial={{ opacity: 0, y: -20 }}
                     animate={{ opacity: 1, y: 0 }}
                     className="text-center mb-12"
                 >
                     <h1 className="text-4xl font-bold mb-4 text-[#6FFAFF]">
-                        Processing Transaction Data
+                        {existing ? 'Opening example paths' : 'From statement to decisions'}
                     </h1>
                     <p className="text-gray-400">
                         Elapsed time: {elapsedSeconds}s
                     </p>
                 </motion.div>
 
-                <div className="space-y-4">
-                    <PipelineStageIndicator
-                        name="markov"
-                        displayName="Markov Steady-State Computation"
-                        status={status.stages.markov}
-                    />
-                    <PipelineStageIndicator
-                        name="bfs"
-                        displayName="N-Hop Deep BFS Tracer"
-                        status={status.stages.bfs}
-                    />
-                    <PipelineStageIndicator
-                        name="bglr"
-                        displayName="BGLR GNN Pipeline"
-                        status={status.stages.bglr}
-                    />
-                </div>
+                {!existing && <div aria-live="polite"><Pipeline stages={status.stages}/></div>}
 
                 <motion.div
                     initial={{ opacity: 0 }}

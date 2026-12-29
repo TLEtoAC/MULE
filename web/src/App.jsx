@@ -22,6 +22,7 @@ function App() {
   const openRun = React.useCallback(id => {
     sessionStorage.setItem('run', id);
     sessionStorage.removeItem('subject');
+    sessionStorage.removeItem('flowAccount');
     setRun(id);
     window.location.hash = 'home';
   }, []);
@@ -31,6 +32,7 @@ function App() {
   React.useEffect(() => {
     const handleHashChange = () => {
       const hash = window.location.hash.slice(1);
+      window.scrollTo(0, 0);
       setCurrentPage(hash || 'home');
     };
 
@@ -65,12 +67,12 @@ function App() {
           <Navbar page={currentPage} ready={!!run} />
           <main>
             <Suspense fallback={<div className="pt-32 text-center">Loading workspace…</div>}>
-              <ErrorBoundary key={currentPage}>
+              <ErrorBoundary key={['home','flows','review','evaluation'].includes(currentPage) ? 'workspace' : currentPage}>
                 {currentPage === 'analysis' || (run && currentPage === 'network')
                   ? <TransactionAnalysis existing={currentPage === 'network' ? run : null} onReady={openRun} />
                   : run && currentPage === 'sar'
                     ? <SARInvestigation />
-                    : <Workspace run={run} review={currentPage === 'review'} />}
+                    : <Workspace run={run} page={currentPage} />}
               </ErrorBoundary>
             </Suspense>
           </main>

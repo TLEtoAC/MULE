@@ -147,7 +147,7 @@ def run_pipeline_thread(job_id, input_csv):
                 current_stage = 'markov'
                 jobs[job_id]['currentStage'] = 'markov'
                 jobs[job_id]['stages']['markov']['status'] = 'running'
-                jobs[job_id]['stages']['markov']['message'] = 'Running markov_2nd.py'
+                jobs[job_id]['stages']['markov']['message'] = 'Reading account histories'
                 
             elif "STAGE 2: BFS Chain Tracer" in line:
                 current_stage = 'bfs'
@@ -171,8 +171,14 @@ def run_pipeline_thread(job_id, input_csv):
                 
                 jobs[job_id]['stages']['bglr']['status'] = 'running'
                 jobs[job_id]['stages']['bglr']['startTime'] = int(datetime.now().timestamp() * 1000)
-                jobs[job_id]['stages']['bglr']['message'] = 'Initializing GNN...'
+                jobs[job_id]['stages']['bglr']['message'] = 'Encoding the graph and scoring accounts'
                 
+            elif "STAGE 4: Review and evaluation" in line:
+                now = int(datetime.now().timestamp() * 1000)
+                stages = jobs[job_id]['stages']
+                stages['bglr'].update(status='complete', progress=100, endTime=now, message='Scoring complete')
+                stages['results'] = dict(status='running', progress=0, startTime=now, endTime=None,
+                                         message='Preparing paths and evaluation')
             elif "PIPELINE COMPLETED SUCCESSFULLY" in line:
                 pass
             
@@ -184,10 +190,9 @@ def run_pipeline_thread(job_id, input_csv):
         process.wait()
         
         if process.returncode == 0:
-            jobs[job_id]['stages']['bglr']['status'] = 'complete'
-            jobs[job_id]['stages']['bglr']['progress'] = 100
-            jobs[job_id]['stages']['bglr']['endTime'] = int(datetime.now().timestamp() * 1000)
-            jobs[job_id]['stages']['bglr']['message'] = 'Classification successful'
+            stages = jobs[job_id]['stages']
+            stages.get('results', stages['bglr']).update(status='complete', progress=100,
+                endTime=int(datetime.now().timestamp() * 1000), message='Results ready')
             jobs[job_id]['status'] = 'complete'
 
         else:
@@ -277,6 +282,21 @@ def completed_run(job_id):
         return Path(UPLOAD_DIR) / job_id
 
 
+@app.get("/workspace/<job_id>/flows")
+def account_flows(job_id):
+    from backend.flows import account_evidence
+    from detection.evaluation import transactions
+
+    directory = completed_run(job_id)
+    if not directory:
+        return jsonify(error="Upload unavailable"), 404
+    events, _ = transactions(directory / "input" / jobs[job_id]["filename"])
+    evidence = account_evidence(events, directory, request.args.get("account", ""))
+    if evidence is None:
+        return jsonify(error="Account has no payments in this upload"), 404
+    return jsonify(evidence)
+
+
 @app.get("/workspace/<job_id>")
 def workspace(job_id):
     directory = completed_run(job_id)
@@ -296,8 +316,9 @@ def workspace(job_id):
     ).groupby("account_id").agg(inflow=("incoming", "sum"), outflow=("outgoing", "sum"),
                                 partners=("counterparty", "nunique"), entries=("amount", "size"))
     accounts = verdict.join(summary, on="account_id").sort_values("review_rank")
+    from backend.flows import portfolio
     payments = transfers(events)
-    return jsonify(filename=filename, start=str(events.timestamp.min()), end=str(events.timestamp.max()),
+    return jsonify(flows=portfolio(payments, verdict), filename=filename, start=str(events.timestamp.min()), end=str(events.timestamp.max()),
                    payments=len(payments), volume=sum(t.amount for t in payments),
                    accounts=json.loads(accounts.to_json(orient="records")), report=report)
 

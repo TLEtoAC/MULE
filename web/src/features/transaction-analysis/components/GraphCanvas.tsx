@@ -3,7 +3,7 @@ import React, { useState, useMemo } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { OrbitControls, PerspectiveCamera } from '@react-three/drei';
 import NodeRenderer from './NodeRenderer';
-import EdgeRenderer from './EdgeRenderer';
+import EdgeRenderer, {PaymentDirections} from './EdgeRenderer';
 import { filterGraphData } from '../utils/graph-builder';
 import type { GraphData, FilterMode, HoveredElement, Edge } from '../types';
 
@@ -26,6 +26,7 @@ export default function GraphCanvas({
     onNodeHover,
     onEdgeHover
 }: GraphCanvasProps) {
+    const [playing, setPlaying] = useState(() => !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     // Apply filtering based on filterMode
     const filteredGraphData = useMemo(() => {
         return filterGraphData(graphData, filterMode);
@@ -56,6 +57,7 @@ export default function GraphCanvas({
                     onEdgeHover={onEdgeHover}
                 />
 
+                {playing && <PaymentDirections edges={filteredGraphData.edges} nodes={filteredGraphData.nodes} selected={selectedNode} />}
                 <NodeRenderer
                     nodes={filteredGraphData.nodes}
                     selectedNode={selectedNode}
@@ -75,6 +77,11 @@ export default function GraphCanvas({
                     enableRotate
                 />
             </Canvas>
+            <button type="button" aria-pressed={playing} onClick={()=>setPlaying(!playing)}
+                className="absolute bottom-5 left-4 max-w-[85%] bg-black/90 border border-white/20 rounded-xl text-left text-sm py-3 px-4">
+                <span className="text-amber-200">{playing ? 'Pause' : 'Play'} payment direction</span>
+                <span className="block text-xs text-gray-300">Example paths · Gold dots move from payer to recipient at illustrative speed.</span>
+            </button>
         </div>
     );
 }
