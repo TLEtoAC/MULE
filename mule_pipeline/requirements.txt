@@ -1,0 +1,7 @@
+numpy>=1.26
+pandas>=2.1
+scipy>=1.11
+scikit-learn>=1.4
+threadpoolctl>=3.2
+pyarrow>=14
+# Optional --gnn requires torch>=2.2. Tests require pytest>=8.

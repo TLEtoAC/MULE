@@ -127,11 +127,14 @@ def initial_job(input_csv):
 
 def run_pipeline_thread(job_id, input_csv):
     try:
-        command = [sys.executable, 'run_pipeline_all.py', '--input', input_csv, '--output', os.path.dirname(os.path.dirname(input_csv))]
-        command.extend(["--routing", os.getenv("MULE_ROUTING", "auto")])
-        if os.getenv("MULE_MODEL"):
-            command.extend(["--model", os.environ["MULE_MODEL"], "--profile",
-                            "--threshold", os.getenv("MULE_THRESHOLD", "fixed")])
+        command = [sys.executable, "-B", "-u", "-m", "mule_pipeline.upload",
+                   "--input", input_csv, "--output", str(Path(input_csv).parents[1])]
+        if os.getenv("MANTA_MODEL"):
+            command.extend(["--model", os.environ["MANTA_MODEL"]])
+        if os.getenv("MANTA_THRESHOLD"):
+            command.extend(["--threshold", os.environ["MANTA_THRESHOLD"]])
+        if os.getenv("MANTA_GNN", "1").lower() not in ("0", "false", "off"):
+            command.append("--gnn")
         process = subprocess.Popen(
             command,
             cwd=BASE_DIR,
@@ -142,6 +145,7 @@ def run_pipeline_thread(job_id, input_csv):
         )
         
         current_stage = 'markov'
+        failure = None
         
         for line in iter(process.stdout.readline, ''):
             line = line.strip()
@@ -149,37 +153,40 @@ def run_pipeline_thread(job_id, input_csv):
                 continue
             print(f"[JOB {job_id}] {line}")
             
-            if "STAGE 1: Markov Steady-State Computation" in line:
+            if line.startswith("MANTA_ERROR "):
+                failure = line.removeprefix("MANTA_ERROR ")[:500]
+            elif line.startswith("STAGE 1:"):
                 current_stage = 'markov'
                 jobs[job_id]['currentStage'] = 'markov'
                 jobs[job_id]['stages']['markov']['status'] = 'running'
                 jobs[job_id]['stages']['markov']['message'] = 'Reading account histories'
                 
-            elif "STAGE 2: BFS Chain Tracer" in line:
+            elif line.startswith("STAGE 2:"):
                 current_stage = 'bfs'
                 jobs[job_id]['currentStage'] = 'bfs'
                 jobs[job_id]['stages']['markov']['status'] = 'complete'
                 jobs[job_id]['stages']['markov']['progress'] = 100
                 jobs[job_id]['stages']['markov']['endTime'] = int(datetime.now().timestamp() * 1000)
-                jobs[job_id]['stages']['markov']['message'] = 'Markov states saved'
+                jobs[job_id]['stages']['markov']['message'] = 'Account histories normalized'
                 
                 jobs[job_id]['stages']['bfs']['status'] = 'running'
                 jobs[job_id]['stages']['bfs']['startTime'] = int(datetime.now().timestamp() * 1000)
-                jobs[job_id]['stages']['bfs']['message'] = 'Tracing multi-hop structures...'
+                jobs[job_id]['stages']['bfs']['message'] = 'Analyzing behavior, money flows and coordination'
                 
-            elif "STAGE 3: BGLR GNN Pipeline" in line:
+            elif line.startswith("STAGE 3:"):
                 current_stage = 'bglr'
                 jobs[job_id]['currentStage'] = 'bglr'
                 jobs[job_id]['stages']['bfs']['status'] = 'complete'
                 jobs[job_id]['stages']['bfs']['progress'] = 100
                 jobs[job_id]['stages']['bfs']['endTime'] = int(datetime.now().timestamp() * 1000)
-                jobs[job_id]['stages']['bfs']['message'] = 'Chains established'
+                jobs[job_id]['stages']['bfs']['message'] = 'Evidence extracted'
                 
                 jobs[job_id]['stages']['bglr']['status'] = 'running'
                 jobs[job_id]['stages']['bglr']['startTime'] = int(datetime.now().timestamp() * 1000)
                 jobs[job_id]['stages']['bglr']['message'] = 'Encoding the graph and scoring accounts'
                 
-            elif "STAGE 4: Review and evaluation" in line:
+            elif line.startswith("STAGE 4:"):
+                current_stage = 'results'
                 now = int(datetime.now().timestamp() * 1000)
                 stages = jobs[job_id]['stages']
                 stages['bglr'].update(status='complete', progress=100, endTime=now, message='Scoring complete')
@@ -202,8 +209,8 @@ def run_pipeline_thread(job_id, input_csv):
             jobs[job_id]['status'] = 'complete'
 
         else:
+            jobs[job_id]['error'] = failure or f"MANTA exited with code {process.returncode}"
             jobs[job_id]['status'] = 'error'
-            jobs[job_id]['error'] = f"Pipeline script crashed with exit code {process.returncode}"
             
     except Exception as e:
         jobs[job_id]['status'] = 'error'
@@ -215,6 +222,7 @@ def health_check():
     """Health check endpoint"""
     return jsonify({
         'status': 'ok',
+        'pipeline': 'MANTA',
         'maxUploadBytes': app.config['MAX_CSV_BYTES'],
         'data_loaded': len(data_cache) > 0,
         'files': {
@@ -301,14 +309,12 @@ def completed_run(job_id):
 @app.get("/workspace/<job_id>/flows")
 def account_flows(job_id):
     from backend.flows import account_evidence
-    from detection.evaluation import account_transactions
 
     directory = completed_run(job_id)
     if not directory:
         return jsonify(error="Upload unavailable"), 404
     account = request.args.get("account", "")
-    events = account_transactions(directory / "input" / jobs[job_id]["filename"], account)
-    evidence = account_evidence(events, directory, account)
+    evidence = account_evidence(directory, account) if account else None
     if evidence is None:
         return jsonify(error="Account has no payments in this upload"), 404
     return jsonify(evidence)
@@ -316,28 +322,12 @@ def account_flows(job_id):
 
 @app.get("/workspace/<job_id>")
 def workspace(job_id):
+    from backend.flows import workspace_data
+
     directory = completed_run(job_id)
     if not directory:
         return jsonify(error="Upload unavailable. Please upload again."), 404
-    from detection.evaluation import transactions
-    from detection.temporal import transfers
-
-    filename = jobs[job_id]["filename"]
-    events, _ = transactions(directory / "input" / filename)
-    results = directory / "results"
-    report = json.loads((results / "metrics.json").read_text())
-    verdict = pd.read_csv(results / "account_verdicts.csv", dtype={"account_id": str})
-    summary = events.assign(
-        incoming=events.amount.where(events.direction == "in", 0),
-        outgoing=events.amount.where(events.direction == "out", 0)
-    ).groupby("account_id").agg(inflow=("incoming", "sum"), outflow=("outgoing", "sum"),
-                                partners=("counterparty", "nunique"), entries=("amount", "size"))
-    accounts = verdict.join(summary, on="account_id").sort_values("review_rank")
-    from backend.flows import portfolio
-    payments = transfers(events)
-    return jsonify(flows=portfolio(payments, verdict), filename=filename, start=str(events.timestamp.min()), end=str(events.timestamp.max()),
-                   payments=len(payments), volume=sum(t.amount for t in payments),
-                   accounts=json.loads(accounts.to_json(orient="records")), report=report)
+    return jsonify(workspace_data(directory, jobs[job_id]["filename"]))
 
 
 @app.route('/process', methods=['POST'])
@@ -354,8 +344,10 @@ def process_csv():
                 return jsonify(error="Upload unavailable"), 404
             confirmed_df = pd.read_csv(directory / "results/confirmed_mule_chains.csv")
             bfs_summary = pd.read_csv(directory / "bfs_chain_summary.csv")
-            bfs_paths = pd.read_csv(directory / "bfs_transaction_paths.csv", dtype={"src": str, "dst": str})
-            markov = pd.read_csv(directory / "markov_steady_states.csv")
+            bfs_paths = pd.read_csv(directory / "bfs_transaction_paths.csv",
+                                    dtype={"src": str, "dst": str}, keep_default_na=False,
+                                    na_values={"hours_since_prev_step": [""]})
+            markov = pd.read_csv(directory / "results/account_verdicts.csv", keep_default_na=False)
         else:
             if not data_cache:
                 return jsonify(error="Upload unavailable"), 404
@@ -452,19 +444,19 @@ def process_csv():
             'stages': {
                 'markov': {
                     'accounts': len(markov),
-                    'muleAccounts': int(markov[markov['label'] == 'mule'].shape[0]) if 'label' in markov.columns else 0,
-                    'normalAccounts': int(markov[markov['label'] == 'normal'].shape[0]) if 'label' in markov.columns else 0
+                    'muleAccounts': int(markov.bglr_pred.sum()) if job_id else int(markov.get('label', pd.Series(dtype=str)).eq('mule').sum()),
+                    'normalAccounts': int((~markov.bglr_pred).sum()) if job_id else int(markov.get('label', pd.Series(dtype=str)).eq('normal').sum())
                 },
                 'bfs': {
                     'chains': len(bfs_summary),
                     'totalPaths': len(bfs_paths),
-                    'avgChainSize': float(bfs_summary['total_nodes'].mean()),
-                    'maxHopDepth': int(bfs_summary['max_hop_depth'].max())
+                    'avgChainSize': float(bfs_summary['total_nodes'].mean()) if len(bfs_summary) else 0,
+                    'maxHopDepth': int(bfs_summary['max_hop_depth'].max()) if len(bfs_summary) else 0
                 },
                 'bglr': {
-                    'clusters': int(confirmed_df['cluster_label'].nunique()),
+                    'clusters': int(confirmed_df.loc[confirmed_df.cluster_label.ne(-1), 'cluster_label'].nunique()),
                     'confirmedMules': int(confirmed_df['confirmed_mule_chain'].sum()),
-                    'avgMuleScore': float(confirmed_df['mule_score'].mean())
+                    'avgMuleScore': float(confirmed_df['mule_score'].mean()) if len(confirmed_df) else 0
                 }
             }
         }
